@@ -1,8 +1,46 @@
-# Inventor 2026 / 2027 COM API — Field Notes
+# Inventor COM API — Field Notes (2023 target; found on 2026 / 2027)
 
 Empirically verified knowledge from driving Autodesk Inventor through `pywin32`
 dynamic dispatch. Much of this contradicts the official documentation or is
 documented nowhere. Every item here was discovered by hitting the error first.
+
+## Inventor 2023 (target of this fork)
+
+This fork (`AlexRodry/inventor-mcp-server-2023`) targets **Autodesk Inventor 2023**
+(`SoftwareVersion.DisplayVersion` `2023`, internal major version 27). Every note below this
+section was found upstream on **2026/2027** and has **not yet been re-checked on 2023** —
+treat it as the starting hypothesis, not as fact, until the table here says otherwise.
+
+### How to qualify 2023
+
+1. `connect` and confirm it reports `Inventor 2023`.
+2. `python tests/smoke_test.py --own` — besides building geometry, `check_enums` compares every
+   hard-coded enum constant against the live 2023 type library, so a renumbered value shows up
+   as a named failure. Record the type library GUID it reads.
+3. `python tests/assembly_smoke_test.py` for the assembly tools.
+4. Write the results in the table below and turn each "to verify" item into a fact
+   (works as written / differs, with the workaround).
+
+### Version-sensitive spots to check first
+
+| Area | What the code assumes (from 2026/2027) | On 2023 |
+| --- | --- | --- |
+| Enum constants (`api_common.py`) | Values listed under *Enum values* below | to verify with `check_enums` |
+| Chamfer | `ChamferFeatures.AddUsingDistance(EdgeCollection, d)`; `CreateChamferDefinition` was removed **in 2026**, so 2023 is older than that change | to verify — if `AddUsingDistance` fails, the pre-2026 definition API is the fallback |
+| Holes | `CreateSketchPlacementDefinition` / `CreateLinearPlacementDefinition` + `AddDrilledBy…`, `CreateTapInfo` | to verify |
+| Sheet-metal flange | Distance argument ignored, height via `HeightExtent.Distance.Expression`, angle in radians | to verify |
+| Sweep path | `comp.Features.CreatePath` works, `SweepFeatures.CreatePath` fails (seen on 2027.1) | to verify |
+| Health status names | Read from the type library; fallback table is from the 2022–2025 API reference | expected to apply |
+| Bulk reads via iLogic rules (`api_scan.py`) | iLogic add-in `{3BDD8D79-2179-4B11-8A5A-257B1C0263AC}` runs the rules silently; the server falls back to (slower) COM reads when a rule can't run | to verify, and time it |
+| STEP/IGES/SAT/STL translators | Found by class ID, not display name | expected to apply |
+| Flat pattern DXF | `AcadVersion=2018` in the `DataIO` format string | to verify |
+| Content Center / Frame members | Depend on the libraries installed with that Inventor | to verify on the target install |
+
+### Results on Inventor 2023
+
+| Date | Inventor build | `smoke_test.py` | `assembly_smoke_test.py` | Notes |
+| --- | --- | --- | --- | --- |
+| — | — | not run yet | not run yet | |
 
 ## Inventor 2027 status
 
