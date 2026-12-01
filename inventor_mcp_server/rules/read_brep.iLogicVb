@@ -43,7 +43,7 @@ Sub Main()
                 End Try
                 Dim kind As Integer = CInt(o.DefinitionDocumentType)
                 Dim inside As Integer = -1
-                If kind = 12291 Then
+                If kind = CInt(DocumentTypeEnum.kAssemblyDocumentObject) Then
                     Try
                         inside = o.Definition.Occurrences.AllLeafOccurrences.Count
                     Catch
@@ -168,16 +168,16 @@ Sub AppendFace(sb As System.Text.StringBuilder, f As Face)
     sb.Append("[").Append(st.ToString()).Append(",").Append(R(f.Evaluator.Area))
     sb.Append(",").Append(R(rb.MinPoint.X)).Append(",").Append(R(rb.MinPoint.Y)).Append(",").Append(R(rb.MinPoint.Z))
     sb.Append(",").Append(R(rb.MaxPoint.X)).Append(",").Append(R(rb.MaxPoint.Y)).Append(",").Append(R(rb.MaxPoint.Z))
-    If st = 5890 Then
+    If st = CInt(SurfaceTypeEnum.kPlaneSurface) Then
         Dim g As Plane = f.Geometry
         sb.Append(",").Append(R(g.Normal.X)).Append(",").Append(R(g.Normal.Y)).Append(",").Append(R(g.Normal.Z))
         sb.Append(",").Append(If(f.IsParamReversed, "1", "0"))
-    ElseIf st = 5891 Then
+    ElseIf st = CInt(SurfaceTypeEnum.kCylinderSurface) Then
         Dim c As Cylinder = f.Geometry
         sb.Append(",").Append(R(c.AxisVector.X)).Append(",").Append(R(c.AxisVector.Y)).Append(",").Append(R(c.AxisVector.Z))
         sb.Append(",").Append(R(c.BasePoint.X)).Append(",").Append(R(c.BasePoint.Y)).Append(",").Append(R(c.BasePoint.Z))
         sb.Append(",").Append(R(c.Radius))
-    ElseIf st = 5893 Then
+    ElseIf st = CInt(SurfaceTypeEnum.kConeSurface) Then
         Dim k As Cone = f.Geometry
         sb.Append(",").Append(R(k.AxisVector.X)).Append(",").Append(R(k.AxisVector.Y)).Append(",").Append(R(k.AxisVector.Z))
         sb.Append(",").Append(R(k.BasePoint.X)).Append(",").Append(R(k.BasePoint.Y)).Append(",").Append(R(k.BasePoint.Z))
@@ -187,9 +187,9 @@ End Sub
 
 Sub AppendEdge(sb As System.Text.StringBuilder, e As Edge)
     Dim kind As Integer = CInt(e.GeometryType)
-    If kind = 5124 Then
+    If kind = CInt(CurveTypeEnum.kCircleCurve) Then
         Dim c As Inventor.Circle = e.Geometry
-        sb.Append("[5124,").Append(R(c.Radius)).Append(",").Append(R(c.Center.X)).Append(",").Append(R(c.Center.Y)).Append(",").Append(R(c.Center.Z)).Append("]")
+        sb.Append("[").Append(kind.ToString()).Append(",").Append(R(c.Radius)).Append(",").Append(R(c.Center.X)).Append(",").Append(R(c.Center.Y)).Append(",").Append(R(c.Center.Z)).Append("]")
     Else
         Dim a As Inventor.Point = e.StartVertex.Point
         Dim b As Inventor.Point = e.StopVertex.Point

@@ -11,6 +11,10 @@ class DocumentsMixin:
     def __init__(self):
         self._app = None
         self.main_hwnd = None  # Inventor's main window, for modal_dialogs()
+        self.version_major = None   # SoftwareVersion.Major: 27 = 2023, 30 = 2026, 31 = 2027
+        self.inventor_year = None
+        self.enum_report = {}       # how the enum constants were resolved (resolve_enums)
+        self.fallbacks_used = []    # "chamfer: ObjectCollection" — a version fallback that ran
 
     @property
     def app(self):
@@ -50,7 +54,71 @@ class DocumentsMixin:
             self.main_hwnd = int(self._app.MainFrameHWND)
         except Exception:
             self.main_hwnd = None
-        return msg
+        return msg + self._adapt_to_version()
+
+    # ---------- Version compatibility ----------
+
+    def _adapt_to_version(self) -> str:
+        """Read the connected Inventor's version and resolve the enum constants from its type
+        library. Returns a suffix for connect()'s answer (empty when nothing is worth saying)."""
+        try:
+            self.version_major = int(self._app.SoftwareVersion.Major)
+        except Exception:
+            self.version_major = None
+        self.inventor_year = inventor_year(self.version_major)
+        self.fallbacks_used = []
+        try:
+            self.enum_report = resolve_enums(self._app)
+            apply_enums(self.enum_report["values"])
+        except Exception as e:  # never let this stop a connection: the 2026 values stay
+            self.enum_report = {"error": describe_com_error(e)}
+        notes = []
+        if self.inventor_year is not None and self.inventor_year < DEVELOPED_ON_YEAR:
+            notes.append(f"Inventor {self.inventor_year}: running in compatibility mode — "
+                         f"this server was built on {DEVELOPED_ON_YEAR}; calls known to differ "
+                         "use fallbacks (see get_status)")
+        if self.inventor_year is not None and self.inventor_year < OLDEST_SUPPORTED_YEAR:
+            notes.append(f"Inventor {self.inventor_year} is older than {OLDEST_SUPPORTED_YEAR}, "
+                         "the oldest release this server is adapted to — expect failures")
+        if "error" in self.enum_report:
+            notes.append(f"enums: could not be read ({self.enum_report['error'][:120]}) — 2026 values kept")
+        elif self.enum_report.get("changed") or not self.enum_report.get("typelib"):
+            notes.append(enum_summary(self.enum_report))
+        return "".join(f"\n{n}" for n in notes)
+
+    def at_least(self, year: int) -> bool:
+        """True when the connected Inventor is `year` or newer (True if unknown — the code
+        paths written for 2026 are the default)."""
+        return self.inventor_year is None or self.inventor_year >= year
+
+    def compat_info(self) -> dict:
+        """Version, enum resolution and fallbacks used on this connection."""
+        r = self.enum_report or {}
+        return {"inventor_year": self.inventor_year, "software_major": self.version_major,
+                "enums": ("error: " + r["error"]) if "error" in r else enum_summary(r) if r else "not resolved",
+                "enums_missing_from_typelib": r.get("missing", []),
+                "enums_changed": {k: list(v) for k, v in r.get("changed", {}).items()},
+                "fallbacks_used": list(self.fallbacks_used)}
+
+    def _first_that_works(self, label: str, attempts: list):
+        """Run attempts [(name, fn), …] in order and return the first result. The first is
+        the 2026/2027 call; the others are fallbacks for releases where it differs (2023).
+        A fallback that works is remembered in fallbacks_used. If all fail, raise with
+        every error and the Inventor version."""
+        errors = []
+        for i, (name, fn) in enumerate(attempts):
+            try:
+                result = fn()
+            except Exception as e:
+                errors.append(f"{name}: {describe_com_error(e)}")
+                continue
+            if i:
+                note = f"{label}: {name}"
+                if note not in self.fallbacks_used:
+                    self.fallbacks_used.append(note)
+            return result
+        year = f"Inventor {self.inventor_year}" if self.inventor_year else "this Inventor"
+        raise RuntimeError(f"{label} failed on {year} — tried " + " | ".join(errors))
 
     def _keep(self):
         """Hand an Inventor we started to the keeper, so a restarted server finds it again."""
@@ -70,7 +138,8 @@ class DocumentsMixin:
             hwnd = int(app.MainFrameHWND)
             if win32process.GetWindowThreadProcessId(hwnd)[1] == pid:
                 self._app, self.main_hwnd = app, hwnd
-                return f"Connected to kept Inventor {app.SoftwareVersion.DisplayVersion} (pid {pid})"
+                return (f"Connected to kept Inventor {app.SoftwareVersion.DisplayVersion} (pid {pid})"
+                        + self._adapt_to_version())
         raise RuntimeError(f"The keeper holds no Inventor with pid {pid} — see list_instances.")
 
     @property
@@ -197,7 +266,7 @@ class DocumentsMixin:
             if not os.path.exists(template_file):
                 raise RuntimeError(f"Template not found: {template_file}")
 
-        doc = self.app.Documents.Add(12290, template_file, True)
+        doc = self.app.Documents.Add(kPartDocumentObject, template_file, True)
         if name:
             try:
                 doc.DisplayName = name
@@ -216,7 +285,7 @@ class DocumentsMixin:
 
     def active_part(self):
         doc = self.active_document()
-        if doc.DocumentType != 12290:  # kPartDocumentObject
+        if doc.DocumentType != kPartDocumentObject:
             raise RuntimeError(
                 f"Active document is not a part (type={doc.DocumentType})."
             )
@@ -241,7 +310,10 @@ class DocumentsMixin:
         finally:
             self.app.SilentOperation = prev
 
-    _EXTENSIONS = {12290: (".ipt",), 12291: (".iam",), 12292: (".idw", ".dwg"), 12293: (".ipn",)}
+    @property
+    def _EXTENSIONS(self) -> dict:
+        return {kPartDocumentObject: (".ipt",), kAssemblyDocumentObject: (".iam",),
+                kDrawingDocumentObject: (".idw", ".dwg"), kPresentationDocumentObject: (".ipn",)}
 
     def _check_save_path(self, doc, path: str, overwrite: bool) -> bool:
         """Raise a clear error for a path Inventor's SaveAs would reject with E_INVALIDARG.
@@ -438,7 +510,7 @@ class DocumentsMixin:
         out = []
         for d in self.app.Documents.VisibleDocuments:
             row = {"name": d.DisplayName, "path": d.FullFileName or "(unsaved)",
-                   "type": {12290: "part", 12291: "assembly", 12292: "drawing"}.get(d.DocumentType, str(d.DocumentType)),
+                   "type": {kPartDocumentObject: "part", kAssemblyDocumentObject: "assembly", kDrawingDocumentObject: "drawing"}.get(d.DocumentType, str(d.DocumentType)),
                    "dirty": bool(d.Dirty), "active": active is not None and d.InternalName == active.InternalName}
             why = self._library_reason(d, folders)
             if why:
@@ -480,7 +552,7 @@ class DocumentsMixin:
             addin.Activate()
 
         context = self.app.TransientObjects.CreateTranslationContext()
-        context.Type = 13059  # kFileBrowseIOMechanism
+        context.Type = kFileBrowseIOMechanism
         options = self.app.TransientObjects.CreateNameValueMap()
         data_medium = self.app.TransientObjects.CreateDataMedium()
         data_medium.FileName = path

@@ -15,6 +15,77 @@ class LibraryMixin:
     # is already a closed shell, there is nothing to stitch. That one becomes a solid as a
     # NonParametricBaseFeature with OutputType kSolidOutputType. A shell with holes in it gets
     # a BoundaryPatch per loop of open edges first.
+    #
+    # Older releases (2023): the same calls are tried first; the fallbacks below (surface
+    # bodies instead of work surfaces, fewer optional arguments, an ObjectCollection for a
+    # patch loop, NonParametricBaseFeatures.Add) are UNVERIFIED there — written from the API
+    # reference, not yet run on a real 2023.
+
+    def _knit(self, comp, items: list, tol: float, keep_surface: bool):
+        """KnitFeatures.Add of work surfaces (or their surface bodies), with fallbacks."""
+        def coll(objs):
+            c = self.app.TransientObjects.CreateObjectCollection()
+            for o in objs:
+                c.Add(o)
+            return c
+
+        def bodies():
+            out = []
+            for w in items:
+                sb = getattr(w, "SurfaceBodies", None)
+                out += [sb.Item(i) for i in range(1, sb.Count + 1)] if sb is not None else [w]
+            return out
+
+        kf = comp.Features.KnitFeatures
+        attempts = [
+            ("Add(work surfaces, tol, keep)", lambda: self._silently(lambda: kf.Add(coll(items), tol, keep_surface))),
+            ("Add(surface bodies, tol, keep)", lambda: self._silently(lambda: kf.Add(coll(bodies()), tol, keep_surface))),
+        ]
+        if not keep_surface:   # the optional MaintainAsSurface defaults to a solid where it can
+            attempts.append(("Add(work surfaces, tol)", lambda: self._silently(lambda: kf.Add(coll(items), tol))))
+        return self._first_that_works("knit", attempts)
+
+    def _boundary_patch(self, comp, loop: list):
+        """One BoundaryPatch over a loop of open edges, with fallbacks."""
+        bf = comp.Features.BoundaryPatchFeatures
+
+        def with_collection(make):
+            dfn = bf.CreateBoundaryPatchDefinition()
+            c = make()
+            for e in loop:
+                c.Add(e)
+            dfn.BoundaryPatchLoops.Add(c)
+            return self._silently(lambda: bf.Add(dfn))
+
+        to = self.app.TransientObjects
+        return self._first_that_works("boundary patch", [
+            ("loop as EdgeCollection", lambda: with_collection(to.CreateEdgeCollection)),
+            ("loop as ObjectCollection", lambda: with_collection(to.CreateObjectCollection)),
+        ])
+
+    def _solid_from_shell(self, comp, body):
+        """A closed shell → a solid NonParametricBaseFeature, with a fallback for releases
+        without CreateDefinition / AddByDefinition."""
+        npb = comp.Features.NonParametricBaseFeatures
+        tb = self.app.TransientBRep.Copy(body)
+
+        def by_definition():
+            dfn = npb.CreateDefinition()
+            c = self.app.TransientObjects.CreateObjectCollection()
+            c.Add(tb)
+            dfn.BRepEntities = c
+            dfn.OutputType = kSolidOutputType
+            return self._silently(lambda: npb.AddByDefinition(dfn))
+
+        def by_add():
+            c = self.app.TransientObjects.CreateObjectCollection()
+            c.Add(tb)
+            return self._silently(lambda: npb.Add(c))
+
+        return self._first_that_works("shell to solid", [
+            ("NonParametricBaseFeatures.AddByDefinition", by_definition),
+            ("NonParametricBaseFeatures.Add", by_add),
+        ])
 
     def _visible_surfaces(self, comp, which: str = "all") -> list:
         ws = [comp.WorkSurfaces.Item(i) for i in range(1, comp.WorkSurfaces.Count + 1)]
@@ -66,14 +137,10 @@ class LibraryMixin:
             raise RuntimeError("No visible surfaces in this part (WorkSurfaces) — nothing to convert.")
         solids_before = len(self._solids(comp))
         report = {"surfaces": len(surfaces), "steps": []}
-        coll = self.app.TransientObjects.CreateObjectCollection()
-        for w in surfaces:
-            coll.Add(w)
-
         # 1. several surfaces: knit them straight into a solid if they close up
         if len(surfaces) > 1:
             try:
-                self._silently(lambda: comp.Features.KnitFeatures.Add(coll, tol, False))
+                self._knit(comp, surfaces, tol, False)
                 doc.Update()
             except Exception:
                 pass
@@ -84,7 +151,7 @@ class LibraryMixin:
             if len(surfaces) > 1:
                 n = comp.WorkSurfaces.Count
                 try:
-                    self._silently(lambda: comp.Features.KnitFeatures.Add(coll, tol, True))
+                    self._knit(comp, surfaces, tol, True)
                     doc.Update()
                     quilts = [comp.WorkSurfaces.Item(i) for i in range(n + 1, comp.WorkSurfaces.Count + 1)]
                 except Exception:
@@ -106,14 +173,7 @@ class LibraryMixin:
         shell on its own becomes a solid base feature."""
         open_edges = self._open_edges(body)
         if not open_edges:
-            tb = self.app.TransientBRep.Copy(body)
-            npb = comp.Features.NonParametricBaseFeatures
-            dfn = npb.CreateDefinition()
-            c = self.app.TransientObjects.CreateObjectCollection()
-            c.Add(tb)
-            dfn.BRepEntities = c
-            dfn.OutputType = 90114  # kSolidOutputType
-            self._silently(lambda: npb.AddByDefinition(dfn))
+            self._solid_from_shell(comp, body)
             ws.Visible = False
             doc.Update()
             report["steps"].append(f"closed shell of {body.Faces.Count} faces → solid")
@@ -126,13 +186,8 @@ class LibraryMixin:
         n = comp.WorkSurfaces.Count
         patched, failed = 0, []
         for loop in loops:
-            dfn = comp.Features.BoundaryPatchFeatures.CreateBoundaryPatchDefinition()
-            ec = self.app.TransientObjects.CreateEdgeCollection()
-            for e in loop:
-                ec.Add(e)
             try:
-                dfn.BoundaryPatchLoops.Add(ec)
-                self._silently(lambda: comp.Features.BoundaryPatchFeatures.Add(dfn))
+                self._boundary_patch(comp, loop)
                 patched += 1
             except Exception:
                 failed.extend(loop)
@@ -142,12 +197,8 @@ class LibraryMixin:
         if failed:
             report["open_edges"] = self._where(failed)
             return
-        c = self.app.TransientObjects.CreateObjectCollection()
-        c.Add(ws)
-        for p in patches:
-            c.Add(p)
         try:
-            self._silently(lambda: comp.Features.KnitFeatures.Add(c, tol, False))
+            self._knit(comp, [ws] + patches, tol, False)
             doc.Update()
             report["steps"].append("shell + patches knitted into a solid")
         except Exception:
@@ -256,8 +307,19 @@ class LibraryMixin:
         if custom and os.path.exists(file_name):
             path = file_name  # made before (frames reuse one file per profile and length)
         else:
-            result = self._silently(lambda: fam.CreateMember(
-                row, 0, "", 51969, custom, file_name if custom else "", values))  # kUseDefaultRefreshSetting
+            def as_text():   # custom length as an expression — UNVERIFIED fallback for older releases
+                v = self.app.TransientObjects.CreateNameValueMap()
+                v.Add("B_L", f"{float(length):g} mm")
+                return self._silently(lambda: fam.CreateMember(row, 0, "", kUseDefaultRefreshSetting,
+                                                               True, file_name, v))
+            attempts = [("CreateMember(…, custom values)", lambda: self._silently(lambda: fam.CreateMember(
+                row, 0, "", kUseDefaultRefreshSetting, custom, file_name if custom else "", values)))]
+            if custom:
+                attempts.append(("CreateMember with B_L as a 'mm' expression", as_text))
+            else:
+                attempts.append(("CreateMember(row, …, refresh)", lambda: self._silently(
+                    lambda: fam.CreateMember(row, 0, "", kUseDefaultRefreshSetting))))
+            result = self._first_that_works("Content Center member", attempts)
             path = next((r for r in (result if isinstance(result, tuple) else (result,))
                          if isinstance(r, str) and r.lower().endswith(".ipt")), None)
             if not path or not os.path.exists(path):

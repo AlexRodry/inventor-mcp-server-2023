@@ -56,7 +56,7 @@ Claude: creates sketch → hexagon → extrude → tapped M16×2 hole →
 
 ## Requirements
 
-- Windows with **Autodesk Inventor** (developed on Inventor 2026, also verified on **Inventor 2027**; older versions may need enum adjustments — see [the API field notes](inventor_mcp_server/notes/inventor-api-notes.md))
+- Windows with **Autodesk Inventor** (developed on Inventor 2026, also verified on **Inventor 2027**; **Inventor 2023** is supported through a compatibility layer — enum values read from its type library on connect, fallbacks for the calls known to differ — not yet verified on a real 2023, see [the API field notes](inventor_mcp_server/notes/inventor-api-notes.md#inventor-2023-compatibility))
 - **Python 3.12+**
 - `pip install "mcp[cli]" pywin32` — MCP Python SDK **1.x and 2.x** are both supported (2.x renamed `FastMCP` to `MCPServer`; the server detects which is installed)
 - An MCP client — used daily with **Claude Code** and **Claude Desktop** (several agents at once, see below)

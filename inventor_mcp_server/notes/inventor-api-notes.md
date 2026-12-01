@@ -25,6 +25,33 @@ library directly with `pythoncom.LoadRegTypeLib` and walk `TKIND_ENUM` type info
 `tests/smoke_test.py:check_enums` does exactly this and is the recommended way to
 qualify a new Inventor release.
 
+## Inventor 2023 compatibility
+
+`connect` reads `SoftwareVersion.Major` (27 = 2023, 28 = 2024, 29 = 2025, 30 = 2026, 31 = 2027) and
+looks every constant of `api_common.ENUM_FALLBACKS` up **by member name** in the connected
+Inventor's type library (`resolve_enums` → `apply_enums`, which also updates the copies the parts
+took with `from api_common import *`). A name the type library lacks keeps its 2026 value; a name in
+several enums keeps the value that matches the 2026 one. `get_status` → `compatibility` lists the
+release, the enum names not found, values that differ from 2026, and the fallbacks that ran.
+
+Status on 2023 — **everything below is a guess until run on a real 2023** (`tests/smoke_test.py`):
+
+| Area | 2026/2027 call (tried first) | Fallbacks |
+|---|---|---|
+| Chamfer | `AddUsingDistance(EdgeCollection, cm)` | + `Partial, PreserveAllFeatures`; `"2 mm"` expression; `ObjectCollection` |
+| Flange height | `SetDistanceHeightExtent(cm, dir, datum)` | without datum; `feat.Definition.HeightExtent.Distance.Expression` after `Add` (outer datum only) |
+| Flange miter | `ApplyAutoMitering`, `MiterGap` | skipped with a WARNING in the answer |
+| STEP import | `Documents.Open(stp)` | STEP translator add-in `Open` with `SaveComponentDuringLoad` |
+| Knit | `KnitFeatures.Add(work surfaces, tol, keep)` | surface bodies; without `MaintainAsSurface` |
+| BoundaryPatch | loop as `EdgeCollection` | loop as `ObjectCollection` |
+| Shell → solid | `NonParametricBaseFeatures.AddByDefinition` | `NonParametricBaseFeatures.Add` |
+| Frame members | `CreateMember(…, custom, name, {B_L: mm})` | `B_L` as `"1500 mm"`; 4-argument form for standard sizes |
+| iLogic rules | `Automation.SilentOperation = True` | read through COM; `INVENTOR_MCP_RULES=force` runs rules without it |
+
+Enum member names not seen in a type library yet (kept as 2026 values if missing):
+the `HeightDatumTypeEnum` names (`kOuterIntersectionHeightDatum` …), `kSolidOutputType`,
+`kUseDefaultRefreshSetting`, `kHigh` (mass properties accuracy), `kIsoBottomRightViewOrientation`.
+
 ## Enum values (Inventor 2026 — identical in 2027)
 
 ```python
