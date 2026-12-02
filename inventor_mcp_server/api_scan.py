@@ -62,24 +62,28 @@ def cache_put(path: str, version: str, part: dict) -> None:
         pass   # the scan is still good for this call
 
 
-SURFACES = {5890: "plane", 5891: "cylinder", 5893: "cone", 5895: "torus", 5896: "sphere", 5897: "bspline"}
+def surfaces() -> dict:
+    """{SurfaceTypeEnum value: find_faces name} — the values of the connected Inventor."""
+    return {kPlaneSurface: "plane", kCylinderSurface: "cylinder", kConeSurface: "cone",
+            kTorusSurface: "torus", kSphereSurface: "sphere", kBSplineSurface: "bspline"}
 
 
-def face_info(row: list, surfaces: dict = SURFACES) -> dict:
+def face_info(row: list, surfaces: dict | None = None) -> dict:
     """A face as find_faces describes it, from the numbers read_brep.iLogicVb hands back
     (cm, unrounded) — the same arithmetic as InventorConnection._face_info, so the answer
     does not depend on how the face was read."""
+    surfaces = globals()["surfaces"]() if surfaces is None else surfaces
     st = int(row[0])
     lo, hi = row[2:5], row[5:8]
     info = {"type": surfaces.get(st, str(st)), "area_mm2": round(row[1] * 100, 1),
             "center": [round((a + b) / 2 * 10, 3) for a, b in zip(lo, hi)]}
-    if st == 5890:
+    if st == kPlaneSurface:
         s = -1 if row[11] else 1
         info["normal"] = [round(s * c, 4) + 0.0 for c in row[8:11]]
-    elif st in (5891, 5893):
+    elif st in (kCylinderSurface, kConeSurface):
         info["axis"] = [round(c, 4) + 0.0 for c in row[8:11]]
         info["axis_point"] = [round(c * 10, 3) for c in row[11:14]]
-        if st == 5891:
+        if st == kCylinderSurface:
             info["diameter"] = round(row[14] * 20, 3)
     return info
 
@@ -87,10 +91,10 @@ def face_info(row: list, surfaces: dict = SURFACES) -> dict:
 def edge_info(row: list) -> dict:
     """An edge as find_edges describes it — the arithmetic of InventorConnection._edge_info."""
     kind = int(row[0])
-    if kind == 5124:
+    if kind == kCircleCurve:
         return {"type": "circle", "diameter": round(row[1] * 20, 3), "at": [round(c * 10, 3) for c in row[2:5]]}
     a, b = row[1:4], row[4:7]
-    return {"type": {5123: "line", 5125: "arc"}.get(kind, "curve"),
+    return {"type": {kLineSegmentCurve: "line", kCircularArcCurve: "arc"}.get(kind, "curve"),
             "length": round(sum((p - q) ** 2 for p, q in zip(a, b)) ** 0.5 * 10, 3),
             "at": [round((p + q) * 5, 3) for p, q in zip(a, b)]}
 
@@ -149,22 +153,37 @@ class ScanMixin:
         # Errors …", "Error on line …") — Inventor's SilentOperation does not stop those, and the
         # call waits behind them. Its own SilentOperation does: the call then comes straight
         # back with an error code. Without that switch a rule is not run at all.
+        #
+        # Older releases (UNVERIFIED on 2023): if this iLogic has no SilentOperation, rules are
+        # not run and faces/edges are read through COM (slower, same answers) — unless
+        # INVENTOR_MCP_RULES=force, which runs them anyway. The rules here compile on 2026/2027;
+        # a dialog they raise is then reported by the server's stuck-call check (within 50 s)
+        # instead of being suppressed.
+        was_silent = None
         try:
             was_silent = bool(automation.SilentOperation)
             automation.SilentOperation = True
         except Exception:
-            raise RuntimeError("This Inventor's iLogic can't be kept from showing error dialogs "
-                               "(no Automation.SilentOperation), so rules are not run on it") from None
+            if os.environ.get("INVENTOR_MCP_RULES", "").strip().lower() != "force":
+                year = getattr(self, "inventor_year", None)
+                raise RuntimeError(f"This Inventor{f' {year}' if year else ''}'s iLogic can't be kept "
+                                   "from showing error dialogs (no Automation.SilentOperation), so rules "
+                                   "are not run on it — set INVENTOR_MCP_RULES=force to run them anyway") from None
+            note = "iLogic: rules run without SilentOperation (INVENTOR_MCP_RULES=force)"
+            used = getattr(self, "fallbacks_used", None)
+            if used is not None and note not in used:
+                used.append(note)
         args = self.app.TransientObjects.CreateNameValueMap()
         for key, value in arguments.items():
             args.Add(key, value)
         try:
             code = self._silently(lambda: automation.RunExternalRuleWithArguments(doc, rule_path, args))
         finally:
-            try:
-                automation.SilentOperation = was_silent
-            except Exception:
-                pass
+            if was_silent is not None:
+                try:
+                    automation.SilentOperation = was_silent
+                except Exception:
+                    pass
         try:
             text = args.Item("result")
         except Exception:

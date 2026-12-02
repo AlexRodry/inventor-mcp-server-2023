@@ -95,7 +95,7 @@ class OutputsMixin:
             b.StructuredViewFirstLevelOnly = False
         else:
             b.PartsOnlyViewEnabled = True
-        wanted = 62466 if structured else 62467  # kStructured / kPartsOnly BOMViewType
+        wanted = kStructuredBOMViewType if structured else kPartsOnlyBOMViewType
         bv = next(b.BOMViews.Item(i) for i in range(1, b.BOMViews.Count + 1)
                   if b.BOMViews.Item(i).ViewType == wanted)
         rows = []
@@ -385,8 +385,9 @@ class OutputsMixin:
             raise ValueError("pdf_path must end in .pdf")
         names = [v.strip().lower() for v in views.split(",") if v.strip()]
         base_name = "front" if flat else names[0]
-        orient = {"front": 10764, "top": 10754, "right": 10755, "left": 10758,
-                  "back": 10756, "bottom": 10757}.get(base_name)
+        orient = {"front": kFrontViewOrientation, "top": kTopViewOrientation,
+                  "right": kRightViewOrientation, "left": kLeftViewOrientation,
+                  "back": kBackViewOrientation, "bottom": kBottomViewOrientation}.get(base_name)
         if orient is None:
             raise ValueError("The first view must be front, top, right, left, back or bottom")
         extra = [] if flat else names[1:]
@@ -432,13 +433,13 @@ class OutputsMixin:
             if flat:
                 opts.Add("SheetMetalFoldedModel", False)
             base = sheet.DrawingViews.AddBaseView(model, pt(0.4, 0.55) if flat else pt(0.25, 0.66),
-                                                  scale, orient, 32258, "", "", opts)  # hidden lines removed
+                                                  scale, orient, kHiddenLineRemovedDrawingViewStyle, "", "", opts)
             placed = [base_name if not flat else "flat pattern"]
             for name in extra:
                 if name == "iso":  # shaded, at half scale so it stays in its corner
-                    sheet.DrawingViews.AddProjectedView(base, pt(*self._SPOTS[name]), 32259, scale / 2)
+                    sheet.DrawingViews.AddProjectedView(base, pt(*self._SPOTS[name]), kShadedDrawingViewStyle, scale / 2)
                 else:
-                    sheet.DrawingViews.AddProjectedView(base, pt(*self._SPOTS[name]), 32258)
+                    sheet.DrawingViews.AddProjectedView(base, pt(*self._SPOTS[name]), kHiddenLineRemovedDrawingViewStyle)
                 placed.append(name)
             notes = []  # what was added besides the views, and what could not be
             by_name = {placed[0]: base}
@@ -507,7 +508,7 @@ class OutputsMixin:
             sketch.SketchLines.AddByTwoPoints(a, b)
         finally:
             sketch.ExitEdit()
-        view = sheet.DrawingViews.AddSectionView(base, sketch, position, 32258, scale, True, "A")
+        view = sheet.DrawingViews.AddSectionView(base, sketch, position, kHiddenLineRemovedDrawingViewStyle, scale, True, "A")
         return f"section A-A ({kind}" + (f", {offset_mm:g} mm off the middle" if offset_mm else "") + f"): {view.Name}"
 
     def _detail_view(self, sheet, base, detail, scale: float, position) -> str:
@@ -515,7 +516,7 @@ class OutputsMixin:
         x, y, z, r = (float(v) for v in detail)
         center = base.ModelToSheetSpace(self._tg().CreatePoint(x / 10, y / 10, z / 10))
         bigger = min((s for s in self._SCALES if s >= scale * 2), default=scale * 2)
-        view = sheet.DrawingViews.AddDetailView(base, position, 32258, True, center, r / 10 * scale,
+        view = sheet.DrawingViews.AddDetailView(base, position, kHiddenLineRemovedDrawingViewStyle, True, center, r / 10 * scale,
                                                 None, bigger, True, "B")
         ratio = f"{bigger:g}:1" if bigger >= 1 else f"1:{1 / bigger:g}"
         return f"detail B (R{r:g} mm at {x:g}, {y:g}, {z:g}), scale {ratio}: {view.Name}"
@@ -551,7 +552,7 @@ class OutputsMixin:
     def _parts_list(self, sheet, base) -> str:
         """The assembly's first-level parts list, seated on the title block."""
         table = sheet.PartsLists.Add(base, self._tg().CreatePoint2d(sheet.Width * 0.9, sheet.Height * 0.9),
-                                     46593)  # kStructured: first-level components
+                                     kStructured)  # first-level components
         self._seat_table(sheet, table)
         return f"parts list: {table.PartsListRows.Count} row(s)" + self._table_clash(sheet, table)
 
@@ -569,9 +570,9 @@ class OutputsMixin:
             try:
                 owner = c.ModelGeometry.ContainingOccurrence
                 name = self._path_of(owner).split("/")[0]
-                m, how = c.MidPoint, 57859            # kMidPointIntent
+                m, how = c.MidPoint, kMidPointIntent
                 if m is None:                          # a full circle has no middle
-                    m, how = c.CenterPoint, 57863      # kCircularTopPointIntent
+                    m, how = c.CenterPoint, kCircularTopPointIntent
             except Exception:
                 continue
             if m is None:
@@ -625,7 +626,7 @@ class OutputsMixin:
         for i in range(1, view.DrawingCurves.Count + 1):
             c = view.DrawingCurves.Item(i)
             try:
-                if c.EdgeType not in (82690, 82691):  # kBendUpEdge, kBendDownEdge
+                if c.EdgeType not in (kBendUpEdge, kBendDownEdge):
                     continue
             except Exception:
                 continue
@@ -678,8 +679,8 @@ class OutputsMixin:
         out = []
         cx, cy = view.Center.X, view.Center.Y
         for group, key, pos, kind in (
-                (vertical, lambda l: l[1].X, tg.CreatePoint2d(cx, view.Top + 1.2), 60162),          # horizontal dim
-                (horizontal, lambda l: l[1].Y, tg.CreatePoint2d(view.Left - 1.2, cy), 60163)):      # vertical dim
+                (vertical, lambda l: l[1].X, tg.CreatePoint2d(cx, view.Top + 1.2), kHorizontalDimensionType),
+                (horizontal, lambda l: l[1].Y, tg.CreatePoint2d(view.Left - 1.2, cy), kVerticalDimensionType)):
             if len(group) < 2:
                 continue
             a, b = min(group, key=key), max(group, key=key)
@@ -705,11 +706,11 @@ class OutputsMixin:
         if not addin.Activated:
             addin.Activate()
         context = self.app.TransientObjects.CreateTranslationContext()
-        context.Type = 13059  # kFileBrowseIOMechanism
+        context.Type = kFileBrowseIOMechanism
         options = self.app.TransientObjects.CreateNameValueMap()
         if addin.HasSaveCopyAsOptions(drawing, context, options):
             for key, value in (("All_Color_AS_Black", 0), ("Vector_Resolution", 400),
-                               ("Sheet_Range", 14082)):  # kPrintAllSheets
+                               ("Sheet_Range", kPrintAllSheets)):
                 self._nvm_set(options, key, value)
         medium = self.app.TransientObjects.CreateDataMedium()
         medium.FileName = path

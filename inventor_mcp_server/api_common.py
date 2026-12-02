@@ -24,46 +24,99 @@ if WINDOWS:
     win32com.client.gencache.GetClassForCLSID = lambda clsid: None
 
 
-# Inventor 2026 enum constants (from type library)
-# PartFeatureExtentDirectionEnum
-kPositiveExtentDirection = 20993
-kNegativeExtentDirection = 20994
-kSymmetricExtentDirection = 20995
+# Inventor's year from SoftwareVersion.Major: 27 = 2023, 30 = 2026, 31 = 2027.
+INVENTOR_MAJOR_OFFSET = 1996
+# The oldest release this server is meant to run on, and the one it was developed on.
+OLDEST_SUPPORTED_YEAR = 2023
+DEVELOPED_ON_YEAR = 2026
 
-# PartFeatureOperationEnum
-kJoinOperation = 20481
-kCutOperation = 20482
-kIntersectOperation = 20483
-kSurfaceOperation = 20484
-kNewBodyOperation = 20485
 
-# DocumentTypeEnum
-kPartDocumentObject = 12290
-kAssemblyDocumentObject = 12291
-kDrawingDocumentObject = 12292
+def inventor_year(major) -> int | None:
+    """2023 for SoftwareVersion.Major 27 — None if major isn't a number."""
+    try:
+        return int(major) + INVENTOR_MAJOR_OFFSET
+    except (TypeError, ValueError):
+        return None
 
-# DimensionOrientationEnum (from Inventor 2026 type library — NOT 40706/40707/40708!)
-kHorizontalDim = 19201
-kVerticalDim   = 19202
-kAlignedDim    = 19203
 
-# CurveTypeEnum (Edge.GeometryType) — verified on 2026/2027
-kLineSegmentCurve = 5123
-kCircleCurve      = 5124
+# ---------- Enum constants: resolved per Inventor version ----------
+#
+# The values below are the ones read from the Inventor 2026/2027 type libraries. They are
+# FALLBACKS: on connect, resolve_enums() looks every name up in the type library of the
+# Inventor it connected to (2023 included) and, where it finds the name, replaces the
+# module constant with the live value — in this module and in every part that imported it
+# with `from api_common import *`. A name the type library does not have keeps its value
+# here and is listed in the connection's enum report.
+#
+# Key: the enum member's own name in the type library. Value: (fallback, enum type or "").
+# The enum type is only needed where a member name exists in two enums.
+ENUM_FALLBACKS: dict[str, tuple[int, str]] = {
+    # PartFeatureExtentDirectionEnum
+    "kPositiveExtentDirection": (20993, ""), "kNegativeExtentDirection": (20994, ""),
+    "kSymmetricExtentDirection": (20995, ""),
+    # PartFeatureOperationEnum
+    "kJoinOperation": (20481, ""), "kCutOperation": (20482, ""), "kIntersectOperation": (20483, ""),
+    "kSurfaceOperation": (20484, ""), "kNewBodyOperation": (20485, ""),
+    # DocumentTypeEnum (NOT 12289 for a part, as often quoted)
+    "kPartDocumentObject": (12290, ""), "kAssemblyDocumentObject": (12291, ""),
+    "kDrawingDocumentObject": (12292, ""), "kPresentationDocumentObject": (12293, ""),
+    # DimensionOrientationEnum (NOT 40706/40707/40708 as the docs say)
+    "kHorizontalDim": (19201, ""), "kVerticalDim": (19202, ""), "kAlignedDim": (19203, ""),
+    # CurveTypeEnum (Edge.GeometryType)
+    "kLineSegmentCurve": (5123, ""), "kCircleCurve": (5124, ""), "kCircularArcCurve": (5125, ""),
+    # ShellDirectionEnum
+    "kInsideShellDirection": (41217, ""), "kOutsideShellDirection": (41218, ""),
+    "kBothSidesShellDirection": (41219, ""),
+    # SweepTypeEnum / SweepProfileOrientationEnum
+    "kPathSweepType": (104449, ""), "kNormalToPath": (59649, ""), "kParallelToOriginalProfile": (59650, ""),
+    # ViewOrientationTypeEnum (camera and drawing base views)
+    "kIsoTopRightViewOrientation": (10759, ""), "kIsoTopLeftViewOrientation": (10760, ""),
+    "kIsoBottomRightViewOrientation": (10761, ""), "kFrontViewOrientation": (10764, ""),
+    "kBackViewOrientation": (10756, ""), "kTopViewOrientation": (10754, ""),
+    "kBottomViewOrientation": (10757, ""), "kLeftViewOrientation": (10758, ""),
+    "kRightViewOrientation": (10755, ""), "kCurrentViewOrientation": (10765, ""),
+    # DrawingViewStyleEnum
+    "kHiddenLineRemovedDrawingViewStyle": (32258, ""), "kShadedDrawingViewStyle": (32259, ""),
+    # BOMViewTypeEnum / PartsListLevelEnum
+    "kStructuredBOMViewType": (62466, ""), "kPartsOnlyBOMViewType": (62467, ""),
+    "kStructured": (46593, "PartsListLevelEnum"),
+    # PointIntentEnum
+    "kMidPointIntent": (57859, ""), "kCircularTopPointIntent": (57863, ""),
+    # DimensionTypeEnum (drawing GeneralDimensions.AddLinear)
+    "kHorizontalDimensionType": (60162, ""), "kVerticalDimensionType": (60163, ""),
+    # IOMechanismEnum / PrintRangeEnum
+    "kFileBrowseIOMechanism": (13059, ""), "kPrintAllSheets": (14082, ""),
+    # FlatPatternEdgeTypeEnum
+    "kBendUpEdge": (82690, ""), "kBendDownEdge": (82691, ""),
+    # HeightDatumTypeEnum (sheet metal flange height)
+    "kOuterIntersectionHeightDatum": (75521, ""), "kInnerIntersectionHeightDatum": (75522, ""),
+    "kTangentHeightDatum": (75523, ""), "kOuterOrthogonalHeightDatum": (75524, ""),
+    "kInnerOrthogonalHeightDatum": (75525, ""),
+    # BaseFeatureOutputTypeEnum (NonParametricBaseFeatureDefinition.OutputType)
+    "kSolidOutputType": (90114, ""),
+    # ContentMemberRefreshEnum / PatternComputeTypeEnum / MassPropertiesAccuracyEnum
+    "kUseDefaultRefreshSetting": (51969, ""), "kOptimizedCompute": (47363, ""),
+    "kHigh": (25603, ""),
+    # AngleConstraintSolutionTypeEnum
+    "kDirectedSolution": (78593, ""),
+    # SurfaceTypeEnum (Face.SurfaceType) — SURFACE_TYPES below is built from these
+    "kUnknownSurface": (5889, ""), "kPlaneSurface": (5890, ""), "kCylinderSurface": (5891, ""),
+    "kEllipticalCylinderSurface": (5892, ""), "kConeSurface": (5893, ""),
+    "kEllipticalConeSurface": (5894, ""), "kTorusSurface": (5895, ""), "kSphereSurface": (5896, ""),
+    "kBSplineSurface": (5897, ""),
+}
+globals().update({_n: _v for _n, (_v, _e) in ENUM_FALLBACKS.items()})
 
-# ShellDirectionEnum
-kInsideShellDirection = 41217
-kOutsideShellDirection = 41218
-kBothSidesShellDirection = 41219
 
-# SweepTypeEnum / SweepProfileOrientationEnum
-kPathSweepType = 104449
-kNormalToPath = 59649
-kParallelToOriginalProfile = 59650
+def _surface_types() -> dict[int, str]:
+    """{SurfaceTypeEnum value: readable name} from the current constants."""
+    return {kUnknownSurface: "Unknown", kPlaneSurface: "Plane", kCylinderSurface: "Cylinder",
+            kEllipticalCylinderSurface: "EllipticCylinder", kConeSurface: "Cone",
+            kEllipticalConeSurface: "EllipticCone", kTorusSurface: "Torus", kSphereSurface: "Sphere",
+            kBSplineSurface: "BSpline"}
 
-# SurfaceTypeEnum (Face.SurfaceType)
-SURFACE_TYPES = {5889: "Unknown", 5890: "Plane", 5891: "Cylinder", 5892: "EllipticCylinder",
-                 5893: "Cone", 5894: "EllipticCone", 5895: "Torus", 5896: "Sphere", 5897: "BSpline"}
+
+SURFACE_TYPES = _surface_types()
 
 
 # ---------- Readable errors ----------
@@ -169,6 +222,122 @@ def typelib_enum(app, name: str) -> dict[int, str]:
     if found:
         _typelib_enums[name] = found
     return found
+
+
+_typelib_members: dict[tuple, dict[str, dict[str, int]]] = {}
+
+
+def _typelib_key(tlib) -> tuple:
+    try:
+        attr = tlib.GetLibAttr()
+        return (str(attr[0]), attr[3], attr[4])   # GUID, major, minor
+    except Exception:
+        return ("?",)
+
+
+def typelib_members(app) -> dict[str, dict[str, int]]:
+    """{member name: {enum type: value}} for every enum in the type library of this
+    Inventor ({} if it can't be read). Read once per type library — two Inventors of
+    different releases in one server each get their own."""
+    try:
+        tlib = app._oleobj_.GetTypeInfo().GetContainingTypeLib()[0]
+    except Exception:
+        return {}
+    key = _typelib_key(tlib)
+    if key in _typelib_members:
+        return _typelib_members[key]
+    members: dict[str, dict[str, int]] = {}
+    try:
+        tkind_enum = pythoncom.TKIND_ENUM
+        for i in range(tlib.GetTypeInfoCount()):
+            if tlib.GetTypeInfoType(i) != tkind_enum:
+                continue
+            enum = tlib.GetDocumentation(i)[0]
+            ti = tlib.GetTypeInfo(i)
+            for j in range(ti.GetTypeAttr().cVars):
+                vd = ti.GetVarDesc(j)
+                members.setdefault(ti.GetNames(vd.memid)[0], {})[enum] = int(vd.value)
+    except Exception:
+        members = {}
+    if members:
+        _typelib_members[key] = members
+    return members
+
+
+def pick_enum_value(found: dict[str, int], fallback: int, enum: str = "") -> tuple[int, str]:
+    """(value, how) for one member from {enum type: value} of the type library.
+    how: "same" / "changed" (the type library differs from the fallback) / "missing" /
+    "ambiguous" (the name is in several enums and none matches the fallback)."""
+    if not found:
+        return fallback, "missing"
+    if enum:
+        if enum not in found:
+            return fallback, "missing"
+        v = found[enum]
+        return v, "same" if v == fallback else "changed"
+    if fallback in found.values():
+        return fallback, "same"
+    values = set(found.values())
+    if len(values) == 1:
+        return values.pop(), "changed"
+    return fallback, "ambiguous"
+
+
+def resolve_enums(app) -> dict:
+    """Every ENUM_FALLBACKS constant looked up in this Inventor's type library.
+    Returns {"values": {name: value}, "changed": {name: (fallback, live)},
+    "missing": [names], "ambiguous": [names], "typelib": bool}."""
+    members = typelib_members(app)
+    report = {"values": {}, "changed": {}, "missing": [], "ambiguous": [], "typelib": bool(members)}
+    for name, (fallback, enum) in ENUM_FALLBACKS.items():
+        value, how = pick_enum_value(members.get(name, {}), fallback, enum) if members else (fallback, "missing")
+        report["values"][name] = value
+        if how == "changed":
+            report["changed"][name] = (fallback, value)
+        elif how in ("missing", "ambiguous"):
+            report[how].append(name)
+    return report
+
+
+def apply_enums(values: dict[str, int]) -> list[str]:
+    """Set the enum constants in this module and in every loaded part that took them with
+    `from api_common import *`. Returns the modules changed.
+
+    The constants are module globals, so they are per process: with two Inventors of
+    different releases in one server the last one connected wins. Their values have
+    not changed between 2023 and 2027 as far as is known, so this only matters if a
+    release ever renumbers one."""
+    changed_modules = []
+    mine = sys.modules[__name__]
+    package = __package__ or ""
+    targets = [mine] + [m for n, m in list(sys.modules.items())
+                        if m is not None and m is not mine and getattr(m, "kJoinOperation", None) is not None
+                        and (n.startswith(package + ".") if package else n.startswith("api_") or n in (
+                            "alignment", "flat_checks", "inventor_api"))]
+    for module in targets:
+        touched = False
+        for name, value in values.items():
+            if getattr(module, name, None) != value and hasattr(module, name):
+                setattr(module, name, value)
+                touched = True
+        if hasattr(module, "SURFACE_TYPES"):
+            module.SURFACE_TYPES = _surface_types()
+        if touched:
+            changed_modules.append(module.__name__)
+    return changed_modules
+
+
+def enum_summary(report: dict) -> str:
+    """One line on how the enum constants were resolved, for connect()'s answer."""
+    if not report.get("typelib"):
+        return "enums: type library not readable — using the 2026 values"
+    parts = [f"enums: {len(report['values']) - len(report['missing']) - len(report['ambiguous'])}"
+             f"/{len(report['values'])} read from the type library"]
+    if report["changed"]:
+        parts.append("differ from 2026: " + ", ".join(f"{n} {a}→{b}" for n, (a, b) in report["changed"].items()))
+    if report["missing"]:
+        parts.append(f"{len(report['missing'])} not found, 2026 value kept")
+    return "; ".join(parts)
 
 
 def health_name(app, value) -> str:

@@ -887,6 +887,12 @@ def reload_api() -> str:
     for i in _instances.values():
         old, i.conn = i.conn, _api.InventorConnection()
         i.conn._app, i.conn.main_hwnd = old._app, old.main_hwnd
+        # the reloaded parts start from the 2026 enum values again: carry the resolved ones over
+        for attr in ("version_major", "inventor_year", "enum_report", "fallbacks_used"):
+            setattr(i.conn, attr, getattr(old, attr, getattr(i.conn, attr)))
+        values = (i.conn.enum_report or {}).get("values")
+        if values:
+            _api.apply_enums(values)
     me = _local.instance
     me.ns.clear()
     me.ns_created = time.time()
@@ -1118,6 +1124,8 @@ def _list_instances() -> str:
 def get_status() -> str:
     """Check connection status, active document info, and the execute_python
     namespace (age, names you defined — gone after a server restart or reload_api).
+    "compatibility" gives the Inventor release (e.g. 2023), how the enum values were read from
+    its type library, and which version fallbacks have run on this connection.
     If Inventor is busy or showing a dialog, says so instead."""
     me = _local.instance
     if not inv.is_connected():
@@ -1127,7 +1135,7 @@ def get_status() -> str:
     except RuntimeError:
         info = {"document": None}
     info["inventor"] = {"instance": me.name, "pid": inv.pid, "project": inv.project_info()["name"],
-                        "reading": inv.reading_mode()}
+                        "reading": inv.reading_mode(), "compatibility": inv.compat_info()}
     defined = sorted(k for k in me.ns
                      if not k.startswith("__") and k not in ("inv", "app", "doc", "comp", "body", "tg", "math",
                                                              "progress", "cancelled"))

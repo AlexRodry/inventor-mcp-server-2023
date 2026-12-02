@@ -133,7 +133,11 @@ class FeaturesMixin:
         """Add equal-distance chamfer to edges.
         Inventor 2026 API: ChamferFeatures.AddUsingDistance(EdgeCollection, dist_cm)
         NOT CreateChamferDefinition (removed in 2026).
-        Requires EdgeCollection (not ObjectCollection).
+        Requires EdgeCollection (not ObjectCollection) on 2026/2027.
+
+        Fallbacks for older releases (2023 — UNVERIFIED, not yet run on a real 2023):
+        AddUsingDistance with its optional arguments spelled out (Partial, PreserveAllFeatures),
+        then with a distance expression string, then with an ObjectCollection.
         """
         comp = self.active_part()
         d_cm = distance / 10.0
@@ -141,18 +145,30 @@ class FeaturesMixin:
         ec = self.app.TransientObjects.CreateEdgeCollection()
         body = comp.SurfaceBodies.Item(1)
 
-        if edge_indices:
-            for idx in edge_indices:
-                ec.Add(body.Edges.Item(idx))
-        else:
-            ec.Add(body.Edges.Item(1))
+        edges = [body.Edges.Item(idx) for idx in edge_indices] if edge_indices else [body.Edges.Item(1)]
+        for e in edges:
+            ec.Add(e)
 
+        def object_collection():
+            oc = self.app.TransientObjects.CreateObjectCollection()
+            for e in edges:
+                oc.Add(e)
+            return comp.Features.ChamferFeatures.AddUsingDistance(oc, d_cm)
+
+        cf = comp.Features.ChamferFeatures
         before = self._vol_state()
-        comp.Features.ChamferFeatures.AddUsingDistance(ec, d_cm)
+        self._first_that_works("chamfer", [
+            ("AddUsingDistance(EdgeCollection, cm)", lambda: cf.AddUsingDistance(ec, d_cm)),
+            ("AddUsingDistance with Partial/PreserveAllFeatures", lambda: cf.AddUsingDistance(ec, d_cm, False, False)),
+            ("AddUsingDistance with a 'mm' expression", lambda: cf.AddUsingDistance(ec, f"{distance} mm")),
+            ("AddUsingDistance(ObjectCollection, cm)", object_collection),
+        ])
         return f"Chamfer {distance}mm on {ec.Count} edge(s){self._fmt_delta(before)}"
 
-    _OPERATIONS = {"join": kJoinOperation, "cut": kCutOperation,
-                   "intersect": kIntersectOperation, "new": kNewBodyOperation}
+    @property
+    def _OPERATIONS(self) -> dict:
+        return {"join": kJoinOperation, "cut": kCutOperation,
+                "intersect": kIntersectOperation, "new": kNewBodyOperation}
 
     def _operation(self, operation: str) -> int:
         try:
@@ -417,7 +433,7 @@ class FeaturesMixin:
             except Exception:
                 pass
         mp = comp.MassProperties
-        for prop, value in (("CacheResultsOnCompute", False), ("Accuracy", 25603)):  # kHigh
+        for prop, value in (("CacheResultsOnCompute", False), ("Accuracy", kHigh)):
             try:
                 setattr(mp, prop, value)
             except Exception:
@@ -743,7 +759,7 @@ class FeaturesMixin:
             count,       # Count
             angle_rad,   # Angle (radians, total span)
             True,        # FitWithinAngle — distribute evenly within angle
-            47363,       # ComputeType = kOptimizedCompute (default)
+            kOptimizedCompute,  # ComputeType (default)
         )
 
         return (

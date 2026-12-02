@@ -162,8 +162,11 @@ class SheetMetalMixin:
                 f"{t:g} mm sheet{self._fmt_delta(before)}{note}")
 
     # HeightDatumTypeEnum — how the flange height is measured
-    _HEIGHT_DATUM = {"outer": 75521, "inner": 75522, "tangent": 75523,
-                     "outer_ortho": 75524, "inner_ortho": 75525}
+    @property
+    def _HEIGHT_DATUM(self) -> dict:
+        return {"outer": kOuterIntersectionHeightDatum, "inner": kInnerIntersectionHeightDatum,
+                "tangent": kTangentHeightDatum, "outer_ortho": kOuterOrthogonalHeightDatum,
+                "inner_ortho": kInnerOrthogonalHeightDatum}
 
     def flange(
         self,
@@ -213,11 +216,37 @@ class SheetMetalMixin:
         flf = comp.Features.FlangeFeatures
         before = self._vol_state()
         fdef = flf.CreateFlangeDefinition(ec, math.radians(angle), distance / 10.0)
-        fdef.SetDistanceHeightExtent(distance / 10.0, kPositiveExtentDirection, datum)
-        fdef.ApplyAutoMitering = auto_miter
-        if auto_miter and miter_gap:
-            fdef.MiterGap = miter_gap
+        # 2026/2027: the height must be set here. If this release has no SetDistanceHeightExtent
+        # (or not with these arguments — UNVERIFIED on 2023), the height is set on the feature
+        # after Add instead, through HeightExtent.Distance (the other known workaround).
+        height_later = False
+        try:
+            self._first_that_works("flange height", [
+                ("SetDistanceHeightExtent(cm, direction, datum)",
+                 lambda: fdef.SetDistanceHeightExtent(distance / 10.0, kPositiveExtentDirection, datum)),
+                ("SetDistanceHeightExtent(cm, direction)",
+                 lambda: fdef.SetDistanceHeightExtent(distance / 10.0, kPositiveExtentDirection)),
+            ])
+        except RuntimeError:
+            height_later = True
+        compat = []
+        try:
+            fdef.ApplyAutoMitering = auto_miter
+            if auto_miter and miter_gap:
+                fdef.MiterGap = miter_gap
+        except Exception as e:  # UNVERIFIED: may be missing or read-only on older releases
+            compat.append(f"auto-miter settings not accepted here ({describe_com_error(e)[:80]})")
         feat = flf.Add(fdef)
+        if height_later:
+            try:
+                feat.Definition.HeightExtent.Distance.Expression = f"{distance} mm"
+                if "flange height: HeightExtent.Distance after Add" not in self.fallbacks_used:
+                    self.fallbacks_used.append("flange height: HeightExtent.Distance after Add")
+            except Exception as e:
+                compat.append(f"height could not be set ({describe_com_error(e)[:80]}) — "
+                              "check it, Inventor may have used its default")
+            if datum != kOuterIntersectionHeightDatum:
+                compat.append(f"height_datum {height_datum!r} not applied on this release")
         # Update so subsequent feature/edge operations see correct geometry
         self.active_document().Update()
         gap = ""
@@ -228,7 +257,8 @@ class SheetMetalMixin:
             except Exception:
                 pass
         return (f"Flange {distance}mm @ {angle}° on {ec.Count} edge(s){gap}: "
-                f"{feat.Name}{self._fmt_delta(before)}")
+                f"{feat.Name}{self._fmt_delta(before)}"
+                + "".join(f"\nWARNING: {c}" for c in compat))
 
     def sheet_metal_cut(
         self,

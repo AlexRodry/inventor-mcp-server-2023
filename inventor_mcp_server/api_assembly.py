@@ -196,7 +196,10 @@ class AssemblyMixin:
         local = os.path.join(dest_folder, os.path.basename(step_path))
         if os.path.normcase(local) != os.path.normcase(step_path):
             shutil.copy2(step_path, local)
-        doc = self.app.Documents.Open(local, True)
+        doc = self._first_that_works("STEP import", [
+            ("Documents.Open", lambda: self._silently(lambda: self.app.Documents.Open(local, True))),
+            ("STEP translator add-in Open", lambda: self._open_with_step_translator(local)),
+        ])
         doc.Activate()
         base = name or os.path.splitext(os.path.basename(step_path))[0]
         is_asm = doc.DocumentType == kAssemblyDocumentObject
@@ -224,6 +227,33 @@ class AssemblyMixin:
                 comps.append({"name": o.Name, "bbox_mm": bb(o.RangeBox), "volume_mm3": vol})
             out["components"] = comps
         return out
+
+    def _open_with_step_translator(self, path: str):
+        """Open a STEP through the STEP translator add-in itself — the fallback for releases
+        where Documents.Open of a .stp is refused (UNVERIFIED on 2023: written from the
+        TranslatorAddIn API, not yet run there). Returns the opened document."""
+        addin = self.app.ApplicationAddIns.ItemById("{90AF7F40-0C01-11D5-8E83-0010B541CD80}")
+        if not addin.Activated:
+            addin.Activate()
+        to = self.app.TransientObjects
+        context = to.CreateTranslationContext()
+        context.Type = kFileBrowseIOMechanism
+        medium = to.CreateDataMedium()
+        medium.FileName = path
+        options = to.CreateNameValueMap()
+        try:
+            addin.HasOpenOptions(medium, context, options)   # fills the defaults
+        except Exception:
+            pass
+        try:
+            options.Add("SaveComponentDuringLoad", True)     # write the parts to disk, as Open does
+        except Exception:
+            pass
+        result = self._silently(lambda: addin.Open(medium, context, options))
+        doc = result[0] if isinstance(result, tuple) else result
+        if doc is None:
+            raise RuntimeError("the translator returned no document")
+        return doc
 
     def _occ(self, name: str):
         """Occurrence by name in the active assembly; 'Sub:1/2' reaches a
@@ -489,8 +519,13 @@ class AssemblyMixin:
     # the face can be constrained there directly. A face is referenced as "path#F12" (body 1)
     # or "path#B2F3"; origin geometry as "path#XY" / "#X" / "#ORIGIN".
 
-    _SURFACES = {5890: "plane", 5891: "cylinder", 5892: "elliptic cylinder", 5893: "cone",
-                 5895: "torus", 5896: "sphere", 5897: "bspline"}
+    @property
+    def _SURFACES(self) -> dict:
+        """{SurfaceTypeEnum value: name} — read at call time, so the values resolved from the
+        connected Inventor's type library are used."""
+        return {kPlaneSurface: "plane", kCylinderSurface: "cylinder",
+                kEllipticalCylinderSurface: "elliptic cylinder", kConeSurface: "cone",
+                kTorusSurface: "torus", kSphereSurface: "sphere", kBSplineSurface: "bspline"}
 
     def _leaves(self, occ, path: str):
         """Part occurrences at and below occ (whose path is `path`), with their paths."""

@@ -10,8 +10,14 @@ else:  # server.py run as a script: the modules sit on sys.path
 class ViewsMixin:
     # ---------- Pictures of the model ----------
 
-    VIEWS = {"iso": 10759, "iso_left": 10760, "iso_bottom": 10761, "front": 10764, "back": 10756,
-             "top": 10754, "bottom": 10757, "left": 10758, "right": 10755, "current": 10765}
+    @property
+    def VIEWS(self) -> dict:
+        """View name → ViewOrientationTypeEnum, read at call time (resolved per Inventor version)."""
+        return {"iso": kIsoTopRightViewOrientation, "iso_left": kIsoTopLeftViewOrientation,
+                "iso_bottom": kIsoBottomRightViewOrientation, "front": kFrontViewOrientation,
+                "back": kBackViewOrientation, "top": kTopViewOrientation,
+                "bottom": kBottomViewOrientation, "left": kLeftViewOrientation,
+                "right": kRightViewOrientation, "current": kCurrentViewOrientation}
 
     _CLUTTER = ("Sketches", "Sketches3D", "UserWorkPlanes", "UserWorkAxes", "UserWorkPoints",
                 "OriginWorkPlanes", "OriginWorkAxes", "OriginWorkPoints")

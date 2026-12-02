@@ -63,6 +63,8 @@ Claude: creates sketch → hexagon → extrude → tapped M16×2 hole →
 - Windows with **Autodesk Inventor 2023** — the target of this fork (verification in progress, see
   [the Inventor 2023 notes](inventor_mcp_server/notes/inventor-api-notes.md#inventor-2023-target-of-this-fork)).
   Upstream develops on Inventor 2026 and verifies on 2027; those versions should keep working here.
+  On 2023 the server reads enum values from Inventor's type library on connect and uses fallbacks for the calls
+  known to differ (see [Inventor 2023 compatibility](inventor_mcp_server/notes/inventor-api-notes.md#inventor-2023-compatibility)).
 - **Python 3.12+**
 - `pip install "mcp[cli]" pywin32` — MCP Python SDK **1.x and 2.x** are both supported (2.x renamed `FastMCP` to `MCPServer`; the server detects which is installed)
 - An MCP client — used daily with **Claude Code** and **Claude Desktop** (several agents at once, see below)

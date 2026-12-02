@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+Inventor 2023 compatibility layer; no tool is added or renamed (66).
+
+- **The Inventor release is read on connect** (`SoftwareVersion.Major`: 27 = 2023, 30 = 2026) and
+  shown by `get_status` under `compatibility`. Below 2026, `connect` says the server runs in
+  compatibility mode.
+- **Enum values come from the connected Inventor's type library.** Every constant in
+  `api_common.ENUM_FALLBACKS` (and the numbers that were written inline across the parts: view
+  orientations, drawing view styles, BOM view types, document types, height datums, …) is looked up
+  by name on connect; the 2026 value stays where the name is not found. The iLogic rule
+  `read_brep` uses enum names instead of numbers.
+- **Fallbacks for calls that differ between releases**, tried after the 2026/2027 call: chamfer
+  (`AddUsingDistance` argument variants), sheet metal flange height (`SetDistanceHeightExtent` →
+  `HeightExtent.Distance` after `Add`), auto-miter settings, STEP import (STEP translator add-in),
+  Knit / BoundaryPatch / shell-to-solid, Content Center members for frames, and iLogic without
+  `SilentOperation` (`INVENTOR_MCP_RULES=force`). A fallback that ran is listed in
+  `get_status`. **None of the fallbacks has been run on a real Inventor 2023 yet.**
+- `tests/check_compat.py` checks the layer without Inventor (in CI).
+
 ## 1.2.1 — 2026-11-17
 
 Faster reads and one fix; no tool is added or renamed (66).
