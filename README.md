@@ -1,25 +1,29 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/cenitu/inventor-mcp-server/main/assets/logo.png" alt="inventor-mcp-server logo" width="128">
+  <img src="https://raw.githubusercontent.com/AlexRodry/inventor-mcp-server-2023/main/assets/logo.png" alt="inventor-mcp-server-2023 logo" width="128">
 </p>
 
-# inventor-mcp-server
+# inventor-mcp-server-2023
 
-<!-- mcp-name: io.github.cenitu/inventor-mcp-server -->
+<!-- mcp-name: io.github.AlexRodry/inventor-mcp-server-2023 -->
 
-[![PyPI](https://img.shields.io/pypi/v/inventor-mcp-server.svg)](https://pypi.org/project/inventor-mcp-server/)
-[![CI](https://github.com/cenitu/inventor-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/cenitu/inventor-mcp-server/actions/workflows/ci.yml)
+[![CI](https://github.com/AlexRodry/inventor-mcp-server-2023/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexRodry/inventor-mcp-server-2023/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-> **Maintained continuation of [NeonGlay/inventor-mcp](https://github.com/NeonGlay/inventor-mcp).**
-> The original repository has had no activity since its initial release (June 2026), and fresh
-> installs there fail on MCP SDK 2.x. This repo carries the full original history plus the fixes
-> and features that were submitted upstream as PRs and never reviewed. If the original author
-> returns, everything here is available to be merged back. See [CHANGELOG.md](CHANGELOG.md).
+> **Fork targeting Autodesk Inventor 2023.**
+> This repository is a fork of [cenitu/inventor-mcp-server](https://github.com/cenitu/inventor-mcp-server),
+> which is itself the maintained continuation of [NeonGlay/inventor-mcp](https://github.com/NeonGlay/inventor-mcp).
+> Upstream is developed and tested on Inventor 2026/2027; this fork adapts the server to
+> **Inventor 2023** (internal version 27). The full upstream history is kept, and all credit for
+> the original work goes to its authors — see [CHANGELOG.md](CHANGELOG.md) and [LICENSE](LICENSE).
+>
+> **Status:** the code is still upstream 1.2.1. It has **not yet been verified on Inventor 2023**;
+> what to check, and what we already know, is in the
+> [Inventor 2023 section of the API field notes](inventor_mcp_server/notes/inventor-api-notes.md#inventor-2023-target-of-this-fork).
 
-**MCP server for parametric 3D modeling in Autodesk Inventor — drive Inventor with Claude (or any MCP client) in natural language.**
+**MCP server for parametric 3D modeling in Autodesk Inventor 2023 — drive Inventor with Claude (or any MCP client) in natural language.**
 
-Build real parametric parts — flanges, shafts, nuts, brackets, sheet-metal enclosures — by talking to an AI assistant. The server wraps Inventor's COM API with high-level, millimeter-based tools and ships with battle-tested knowledge of Inventor 2026 API quirks that aren't documented anywhere else.
+Build real parametric parts — flanges, shafts, nuts, brackets, sheet-metal enclosures — by talking to an AI assistant. The server wraps Inventor's COM API with high-level, millimeter-based tools and ships with battle-tested knowledge of Inventor API quirks (found upstream on 2026/2027, being checked on 2023) that aren't documented anywhere else.
 
 ```
 You:    "Build a DIN 934 M16 hex nut with proper conical chamfers"
@@ -56,7 +60,11 @@ Claude: creates sketch → hexagon → extrude → tapped M16×2 hole →
 
 ## Requirements
 
-- Windows with **Autodesk Inventor** (developed on Inventor 2026, also verified on **Inventor 2027**; **Inventor 2023** is supported through a compatibility layer — enum values read from its type library on connect, fallbacks for the calls known to differ — not yet verified on a real 2023, see [the API field notes](inventor_mcp_server/notes/inventor-api-notes.md#inventor-2023-compatibility))
+- Windows with **Autodesk Inventor 2023** — the target of this fork (verification in progress, see
+  [the Inventor 2023 notes](inventor_mcp_server/notes/inventor-api-notes.md#inventor-2023-target-of-this-fork)).
+  Upstream develops on Inventor 2026 and verifies on 2027; those versions should keep working here.
+  On 2023 the server reads enum values from Inventor's type library on connect and uses fallbacks for the calls
+  known to differ (see [Inventor 2023 compatibility](inventor_mcp_server/notes/inventor-api-notes.md#inventor-2023-compatibility)).
 - **Python 3.12+**
 - `pip install "mcp[cli]" pywin32` — MCP Python SDK **1.x and 2.x** are both supported (2.x renamed `FastMCP` to `MCPServer`; the server detects which is installed)
 - An MCP client — used daily with **Claude Code** and **Claude Desktop** (several agents at once, see below)
@@ -65,7 +73,7 @@ Claude: creates sketch → hexagon → extrude → tapped M16×2 hole →
 
 1. Clone this repository:
    ```
-   git clone https://github.com/cenitu/inventor-mcp-server.git
+   git clone https://github.com/AlexRodry/inventor-mcp-server-2023.git
    ```
 
 2. Install dependencies:
@@ -79,7 +87,7 @@ Claude: creates sketch → hexagon → extrude → tapped M16×2 hole →
      "mcpServers": {
        "inventor": {
          "command": "python",
-         "args": ["C:/path/to/inventor-mcp-server/inventor_mcp_server/server.py"]
+         "args": ["C:/path/to/inventor-mcp-server-2023/inventor_mcp_server/server.py"]
        }
      }
    }
@@ -92,9 +100,10 @@ Claude: creates sketch → hexagon → extrude → tapped M16×2 hole →
    > Configs written for 0.2.x that point at `src/server.py` still work — that file now forwards to the
    > `inventor_mcp_server` package — but please update them; the shim will be removed in a later release.
 
-   **Alternatively, install it from PyPI** — no clone needed, and the config gets a plain command:
+   **Alternatively, install it as a package** from your clone (this fork is not published on PyPI
+   yet), so the config gets a plain command:
    ```
-   pip install inventor-mcp-server
+   pip install .
    ```
    ```json
    { "mcpServers": { "inventor": { "command": "inventor-mcp-server" } } }
@@ -115,7 +124,7 @@ of the Python that has `mcp` and `pywin32` installed (a bare `python` may be a d
   "mcpServers": {
     "inventor": {
       "command": "C:/Users/<you>/AppData/Local/Programs/Python/Python312/python.exe",
-      "args": ["C:/path/to/inventor-mcp-server/inventor_mcp_server/server.py"]
+      "args": ["C:/path/to/inventor-mcp-server-2023/inventor_mcp_server/server.py"]
     }
   }
 }
@@ -179,15 +188,16 @@ It also checks every hard-coded enum constant against the live COM type library,
 renumbered enum in a future release shows up as a named failure instead of a cryptic
 COM error. Exit code = number of failed steps.
 
-Current results: **137/137 pass on Inventor 2027.1** (Python 3.12, mcp 1.29 and 2.3).
+Upstream results: **137/137 pass on Inventor 2027.1** (Python 3.12, mcp 1.29 and 2.3).
+Inventor 2023 results: pending — record them in the API field notes when you run it.
 
 `tests/assembly_smoke_test.py` does the same for the assembly tools — it builds a
 plate and a pin on disk, places them, and exercises mate / flush / angle / insert
-constraints (30/30 pass on Inventor 2027.1).
+constraints (30/30 pass on Inventor 2027.1 upstream; 2023 pending).
 
 ## Skills (optional, recommended)
 
-The `skills/` directory contains two [Agent Skills](https://code.claude.com/docs/en/skills) that teach Claude the workflow and the Inventor 2026 API quirks:
+The `skills/` directory contains two [Agent Skills](https://code.claude.com/docs/en/skills) that teach Claude the workflow and the Inventor API quirks (written against 2026, see the 2023 notes for differences):
 
 - **inventor-modeling** — core patterns: units, sketch discipline, hole placement, sheet metal, diagnostic verification, common failure modes
 - **inventor-din-parts** — parametric recipes for DIN/ISO standard parts (hex nuts DIN 934 / 439, bolts DIN 933, socket head cap screws DIN 912, countersunk screws DIN 7991, washers DIN 125, flanges DIN 2573) with dimension tables
@@ -200,7 +210,7 @@ cp -r skills/inventor-din-parts ~/.claude/skills/
 
 ## Why this exists
 
-Inventor's COM API documentation is wrong or silent about many things in recent versions. This project encodes empirically verified knowledge:
+Inventor's COM API documentation is wrong or silent about many things in recent versions. This project encodes empirically verified knowledge (verified upstream on 2026/2027; see the 2023 notes before relying on it here):
 
 - Correct Inventor 2026 enum values (`kPartDocumentObject = 12290`, dimension orientation `19201/19202/19203`, …)
 - `ChamferFeatures.AddUsingDistance(EdgeCollection, d)` — the 2026 replacement for the removed `CreateChamferDefinition`
@@ -224,15 +234,19 @@ inventor_mcp_server/notes/          Hard-won API knowledge, served as the resour
 
 Contributions welcome — see **[CONTRIBUTING.md](CONTRIBUTING.md)** for setup, the fast
 edit → `reload_api` loop, and how to add a tool. Especially valuable:
-- **Testing on Inventor 2024/2025** — run `tests/smoke_test.py` and file an
+- **Testing on Inventor 2023** — run `tests/smoke_test.py` and file an
   *Inventor version test report* (no code needed)
 - More modeling tools (rib, coil)
 - More DIN/ISO part recipes
 - Bug reports with the exact COM error and Inventor version
 
-Start with a [`good first issue`](https://github.com/cenitu/inventor-mcp-server/labels/good%20first%20issue),
-or ask and share what you built in [Discussions](https://github.com/cenitu/inventor-mcp-server/discussions).
+Start with a [`good first issue`](https://github.com/AlexRodry/inventor-mcp-server-2023/labels/good%20first%20issue),
+or ask and share what you built in [Discussions](https://github.com/AlexRodry/inventor-mcp-server-2023/discussions).
 
-## License
+## Credits and license
+
+Original work by [NeonGlay/inventor-mcp](https://github.com/NeonGlay/inventor-mcp), continued at
+[cenitu/inventor-mcp-server](https://github.com/cenitu/inventor-mcp-server). Fixes that are not
+specific to Inventor 2023 are worth offering back upstream.
 
 MIT — see [LICENSE](LICENSE).

@@ -31,7 +31,7 @@ jobs:
       - name: README carries the MCP Registry ownership marker
         # Block scalar: a plain `run:` value may not contain ": " (YAML would read a new key).
         run: |
-          grep -q "mcp-name: io.github.cenitu/inventor-mcp-server" README.md
+          grep -q "mcp-name: io.github.AlexRodry/inventor-mcp-server-2023" README.md
       - name: PyPI classifiers are valid
         run: |
           python -m pip install trove-classifiers
@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/inventor-mcp-server/
+      url: https://pypi.org/project/inventor-mcp-server-2023/
     permissions:
       id-token: write   # trusted publishing
     steps:
@@ -76,7 +76,7 @@ jobs:
         run: |
           V="${GITHUB_REF_NAME#v}"
           for i in $(seq 1 20); do
-            curl -sf "https://pypi.org/pypi/inventor-mcp-server/$V/json" > /dev/null && { echo "PyPI has $V"; exit 0; }
+            curl -sf "https://pypi.org/pypi/inventor-mcp-server-2023/$V/json" > /dev/null && { echo "PyPI has $V"; exit 0; }
             echo "waiting for PyPI ($i)…"; sleep 15
           done
           echo "::error::version $V not visible on PyPI"; exit 1

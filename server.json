@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.cenitu/inventor-mcp-server",
-  "title": "Autodesk Inventor",
-  "description": "Parametric 3D modeling in Autodesk Inventor: sketches, features, sheet metal, assemblies",
+  "name": "io.github.AlexRodry/inventor-mcp-server-2023",
+  "title": "Autodesk Inventor 2023",
+  "description": "Parametric 3D modeling in Autodesk Inventor 2023: sketches, features, sheet metal, assemblies",
   "repository": {
-    "url": "https://github.com/cenitu/inventor-mcp-server",
+    "url": "https://github.com/AlexRodry/inventor-mcp-server-2023",
     "source": "github"
   },
   "version": "1.2.1",
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "inventor-mcp-server",
+      "identifier": "inventor-mcp-server-2023",
       "version": "1.2.1",
       "transport": {
         "type": "stdio"

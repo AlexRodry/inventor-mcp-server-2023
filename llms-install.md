@@ -5,7 +5,7 @@ Step-by-step setup of the inventor-mcp server. Follow in order.
 ## Prerequisites check
 
 1. **Windows only** — this server drives Autodesk Inventor through COM; it cannot work on macOS/Linux.
-2. **Autodesk Inventor** must be installed (verified on 2026, 2027 and 2027.1; 2024/2025 may work with enum differences). Verify:
+2. **Autodesk Inventor** must be installed (this fork targets **Inventor 2023**; upstream verified 2026, 2027 and 2027.1). Verify:
    ```powershell
    Test-Path "C:\Program Files\Autodesk"
    ```
@@ -18,8 +18,8 @@ Step-by-step setup of the inventor-mcp server. Follow in order.
 
 1. Clone the repository to a stable location (avoid paths that may be deleted):
    ```powershell
-   git clone https://github.com/cenitu/inventor-mcp-server.git
-   cd inventor-mcp-server
+   git clone https://github.com/AlexRodry/inventor-mcp-server-2023.git
+   cd inventor-mcp-server-2023
    ```
 
 2. Install Python dependencies:
@@ -36,7 +36,7 @@ Step-by-step setup of the inventor-mcp server. Follow in order.
      "mcpServers": {
        "inventor": {
          "command": "python",
-         "args": ["C:/path/to/inventor-mcp-server/inventor_mcp_server/server.py"]
+         "args": ["C:/path/to/inventor-mcp-server-2023/inventor_mcp_server/server.py"]
        }
      }
    }

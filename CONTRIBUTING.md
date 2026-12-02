@@ -5,9 +5,9 @@ knows was learned the hard way — by hitting an undocumented error first. Every
 captures one more of those lessons makes the next person's life easier.
 
 **Good places to start:** issues labelled
-[`good first issue`](https://github.com/cenitu/inventor-mcp-server/labels/good%20first%20issue) or
-[`help wanted`](https://github.com/cenitu/inventor-mcp-server/labels/help%20wanted).
-Questions and ideas are welcome in [Discussions](https://github.com/cenitu/inventor-mcp-server/discussions).
+[`good first issue`](https://github.com/AlexRodry/inventor-mcp-server-2023/labels/good%20first%20issue) or
+[`help wanted`](https://github.com/AlexRodry/inventor-mcp-server-2023/labels/help%20wanted).
+Questions and ideas are welcome in [Discussions](https://github.com/AlexRodry/inventor-mcp-server-2023/discussions).
 
 ## You can help even without writing code
 
@@ -22,8 +22,8 @@ Questions and ideas are welcome in [Discussions](https://github.com/cenitu/inven
 Requirements: Windows, Autodesk Inventor, Python 3.12+.
 
 ```
-git clone https://github.com/cenitu/inventor-mcp-server.git
-cd inventor-mcp-server
+git clone https://github.com/AlexRodry/inventor-mcp-server-2023.git
+cd inventor-mcp-server-2023
 pip install -e .
 ```
 
