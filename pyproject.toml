@@ -1,13 +1,13 @@
 [project]
-name = "inventor-mcp-server"
+name = "inventor-mcp-server-2023"
 version = "1.2.1"
-description = "MCP server for parametric 3D modeling in Autodesk Inventor (parts, sheet metal, assemblies)"
+description = "MCP server for parametric 3D modeling in Autodesk Inventor 2023 (parts, sheet metal, assemblies)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-authors = [{ name = "inventor-mcp contributors" }]
-keywords = ["mcp", "model-context-protocol", "autodesk-inventor", "cad", "sheet-metal", "llm"]
+authors = [{ name = "AlexRodry" }, { name = "inventor-mcp contributors" }]
+keywords = ["mcp", "model-context-protocol", "autodesk-inventor", "inventor-2023", "cad", "sheet-metal", "llm"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Manufacturing",
@@ -25,10 +25,11 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/cenitu/inventor-mcp-server"
-Issues = "https://github.com/cenitu/inventor-mcp-server/issues"
-Changelog = "https://github.com/cenitu/inventor-mcp-server/blob/main/CHANGELOG.md"
-Upstream = "https://github.com/NeonGlay/inventor-mcp"
+Homepage = "https://github.com/AlexRodry/inventor-mcp-server-2023"
+Issues = "https://github.com/AlexRodry/inventor-mcp-server-2023/issues"
+Changelog = "https://github.com/AlexRodry/inventor-mcp-server-2023/blob/main/CHANGELOG.md"
+Upstream = "https://github.com/cenitu/inventor-mcp-server"
+Original = "https://github.com/NeonGlay/inventor-mcp"
 
 [project.scripts]
 inventor-mcp-server = "inventor_mcp_server.server:main"
