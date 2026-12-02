@@ -17,8 +17,13 @@
 > **Inventor 2023** (internal version 27). The full upstream history is kept, and all credit for
 > the original work goes to its authors — see [CHANGELOG.md](CHANGELOG.md) and [LICENSE](LICENSE).
 >
-> **Status:** the code is still upstream 1.2.1. It has **not yet been verified on Inventor 2023**;
-> what to check, and what we already know, is in the
+> **Maintenance:** last updated here on 2026-12-02; this fork is not developed further in this
+> repository. For new upstream work see [cenitu/inventor-mcp-server](https://github.com/cenitu/inventor-mcp-server).
+>
+> **Status:** upstream 1.2.1 plus a 2023 compatibility layer. **First run on Inventor Professional
+> 2023.3 on 2026-12-02**: connection, enums (66/66 from the type library), parts, tapped holes,
+> chamfer, sheet metal face/flange/flat pattern, reads and pictures pass end to end over MCP.
+> Assemblies, drawings, imports, Content Center and saving are still to verify — status per area in the
 > [Inventor 2023 section of the API field notes](inventor_mcp_server/notes/inventor-api-notes.md#inventor-2023-target-of-this-fork).
 
 **MCP server for parametric 3D modeling in Autodesk Inventor 2023 — drive Inventor with Claude (or any MCP client) in natural language.**
@@ -189,7 +194,9 @@ renumbered enum in a future release shows up as a named failure instead of a cry
 COM error. Exit code = number of failed steps.
 
 Upstream results: **137/137 pass on Inventor 2027.1** (Python 3.12, mcp 1.29 and 2.3).
-Inventor 2023 results: pending — record them in the API field notes when you run it.
+Inventor 2023 results: `smoke_test.py` not run yet (it saves files — with a PDM/PLM integration logged in, run
+it only where a save can't reach the vault). An end-to-end MCP run on 2023.3 without saving passes;
+see the API field notes.
 
 `tests/assembly_smoke_test.py` does the same for the assembly tools — it builds a
 plate and a pin on disk, places them, and exercises mate / flush / angle / insert

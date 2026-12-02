@@ -72,6 +72,61 @@ finally:
     common.apply_enums(saved)
 check("restored", api_features.kJoinOperation == 20481 and common.SURFACE_TYPES.get(5890) == "Plane")
 
+print("Other spellings of a member (Inventor 2023 type library):")
+fake = {name: {enum or "SomeEnum": value} for name, (value, enum) in common.ENUM_FALLBACKS.items()}
+for name in ("kHigh", "kOuterIntersectionHeightDatum", "kTangentHeightDatum"):
+    del fake[name]
+fake["kHigh"] = {"AccuracyEnum": 69379}                       # 2023: kHigh is another enum's member
+fake["k_High"] = {"MassPropertiesAccuracyEnum": 24579}        # … the mass accuracy one is k_High
+fake["kHeightDatumOuter"] = {"HeightDatumTypeEnum": 75521}    # 2023 names, same values
+fake["kHeightDatumTangent"] = {"HeightDatumTypeEnum": 75523}
+common.typelib_members = lambda app: fake
+try:
+    report = common.resolve_enums(object())
+    check("kHigh comes from MassPropertiesAccuracyEnum (k_High), not AccuracyEnum",
+          report["values"]["kHigh"] == 24579, str(report["values"]["kHigh"]))
+    check("height datums found under their 2023 names",
+          "kOuterIntersectionHeightDatum" not in report["missing"]
+          and "kTangentHeightDatum" not in report["missing"], str(report["missing"]))
+    check("same values: not reported as changed",
+          "kTangentHeightDatum" not in report["changed"], str(report["changed"]))
+finally:
+    common.typelib_members = real_members
+    common.apply_enums(saved)
+
+print("Thread designation (company thread tables):")
+
+
+class FakeHoles:
+    """CreateTapInfo that knows only the names in `known`, like a thread table."""
+    def __init__(self, known):
+        self.known, self.asked = known, []
+
+    def CreateTapInfo(self, right, kind, name, cls, full):
+        self.asked.append(name)
+        if name not in self.known:
+            raise ValueError(f"no thread {name}")
+        return f"tap {name}"
+
+
+conn = inventor_api.InventorConnection()
+conn.inventor_year = 2023
+hf = FakeHoles({"M8x1.25", "M8x1"})                            # Autodesk's table
+check("Autodesk table: M8x1.25 at the first try",
+      conn._tap_info(hf, 8)[0] == "tap M8x1.25" and hf.asked == ["M8x1.25"], str(hf.asked))
+check("no fallback noted", conn.fallbacks_used == [], str(conn.fallbacks_used))
+hf = FakeHoles({"M8", "M8x1"})                                 # a company table: coarse is plain "M8"
+check("company table: coarse falls back to M8", conn._tap_info(hf, 8)[0] == "tap M8", str(hf.asked))
+check("fallback remembered", conn.fallbacks_used == ["thread designation: 'M8'"], str(conn.fallbacks_used))
+check("fine pitch keeps its full name", conn._tap_info(hf, 8, 1)[0] == "tap M8x1")
+hf = FakeHoles({"M8"})
+try:
+    conn._tap_info(hf, 8, 0.75)
+    check("an unknown fine pitch fails", False)
+except RuntimeError as e:
+    check("an unknown fine pitch fails without trying the coarse name",
+          hf.asked == ["M8x0.75"] and "M8x0.75" in str(e), str(e))
+
 print("No type library:")
 report = common.resolve_enums(object())   # object() has no _oleobj_: nothing to read
 check("falls back to the 2026 values", not report["typelib"] and report["values"]["kJoinOperation"] == 20481)

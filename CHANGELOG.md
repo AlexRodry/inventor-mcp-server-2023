@@ -17,8 +17,23 @@ Inventor 2023 compatibility layer; no tool is added or renamed (66).
   `HeightExtent.Distance` after `Add`), auto-miter settings, STEP import (STEP translator add-in),
   Knit / BoundaryPatch / shell-to-solid, Content Center members for frames, and iLogic without
   `SilentOperation` (`INVENTOR_MCP_RULES=force`). A fallback that ran is listed in
-  `get_status`. **None of the fallbacks has been run on a real Inventor 2023 yet.**
+  `get_status`.
 - `tests/check_compat.py` checks the layer without Inventor (in CI).
+
+First run on a real **Inventor Professional 2023.3** (a company environment with its own Design Data, 2026-12-02), end to end over
+MCP stdio — part, tapped holes, sheet metal, reads, pictures; nothing saved. Chamfer and flange
+height ran the 2026 call, no fallback needed. Fixed on the way:
+
+- **Tapped holes failed with a bare E_FAIL** in projects whose thread table names the coarse thread
+  `M8` instead of Autodesk's `M8x1.25` (company Design Data can). All three placements of
+  `add_hole` now try the full name, then the bare one for the coarse pitch (`_tap_info`); the
+  fallback shows in `get_status`. A failed hole no longer leaves its placement sketch, or its work
+  point and axis, behind.
+- **Masses were computed at low accuracy on 2023.** `kHigh` was matched by name in `AccuracyEnum`
+  (69379), which `MassProperties.Accuracy` rejects; on 2023 the mass accuracy member is
+  `MassPropertiesAccuracyEnum.k_High` (24579). Enum constants can now name their enum type and
+  other spellings (`ENUM_ALIASES`): `kHigh` and the 2023 `HeightDatumTypeEnum` names
+  (`kHeightDatumOuter` …) resolve — 66/66 constants read from the 2023.3 type library.
 
 ## 1.2.1 — 2026-11-17
 

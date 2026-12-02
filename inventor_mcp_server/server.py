@@ -73,9 +73,11 @@ def api_notes() -> str:
 
 
 # The modelling skill lives beside the package in a clone (skills/ is what skill installers
-# copy); a pip install has no such folder, and then the resource is not offered.
-_SKILL = os.path.join(os.path.dirname(_HERE), "skills", "inventor-modeling", "SKILL.md")
-if os.path.isfile(_SKILL):
+# copy), or inside the server folder when it is deployed as a flat copy of the package
+# (e.g. by Minerva); a pip install has neither, and then the resource is not offered.
+_SKILL = next((p for p in (os.path.join(base, "skills", "inventor-modeling", "SKILL.md")
+                           for base in (_HERE, os.path.dirname(_HERE))) if os.path.isfile(p)), "")
+if _SKILL:
     @mcp.resource("inventor://skills/modeling", name="Inventor modelling workflow", mime_type="text/markdown",
                   description="How to model with this server step by step: workflow, checks after each "
                               "feature, sheet metal and assembly recipes, common mistakes.")

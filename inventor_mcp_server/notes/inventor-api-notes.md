@@ -8,8 +8,9 @@ documented nowhere. Every item here was discovered by hitting the error first.
 
 This fork (`AlexRodry/inventor-mcp-server-2023`) targets **Autodesk Inventor 2023**
 (`SoftwareVersion.DisplayVersion` `2023`, internal major version 27). Every note below this
-section was found upstream on **2026/2027** and has **not yet been re-checked on 2023** —
-treat it as the starting hypothesis, not as fact, until the table here says otherwise.
+section was found upstream on **2026/2027**. The ones the table here marks as verified were
+re-checked on **Inventor Professional 2023.3** (2026-12-02, a company environment with its own Design Data and a PDM integration);
+treat the rest as the starting hypothesis, not as fact.
 
 ### How to qualify 2023
 
@@ -25,22 +26,22 @@ treat it as the starting hypothesis, not as fact, until the table here says othe
 
 | Area | What the code assumes (from 2026/2027) | On 2023 |
 | --- | --- | --- |
-| Enum constants (`api_common.py`) | Values listed under *Enum values* below | to verify with `check_enums` |
-| Chamfer | `ChamferFeatures.AddUsingDistance(EdgeCollection, d)`; `CreateChamferDefinition` was removed **in 2026**, so 2023 is older than that change | to verify — if `AddUsingDistance` fails, the pre-2026 definition API is the fallback |
-| Holes | `CreateSketchPlacementDefinition` / `CreateLinearPlacementDefinition` + `AddDrilledBy…`, `CreateTapInfo` | to verify |
-| Sheet-metal flange | Distance argument ignored, height via `HeightExtent.Distance.Expression`, angle in radians | to verify |
+| Enum constants (`api_common.py`) | Values listed under *Enum values* below | **verified** — 66/66 found in the 2023.3 type library (5 under other names, see *Inventor 2023 compatibility*); two values differ: `kUseDefaultRefreshSetting` = 1, mass `kHigh` = 24579 |
+| Chamfer | `ChamferFeatures.AddUsingDistance(EdgeCollection, d)`; `CreateChamferDefinition` was removed **in 2026**, so 2023 is older than that change | **verified** — `AddUsingDistance` works on 2023.3, no fallback ran |
+| Holes | `CreateSketchPlacementDefinition` / `CreateLinearPlacementDefinition` + `AddDrilledBy…`, `CreateTapInfo` | **verified** — drilled and tapped, all three placements. Thread names depend on the project's thread table: see *Tapped holes* |
+| Sheet-metal flange | Distance argument ignored, height via `HeightExtent.Distance.Expression`, angle in radians | **verified** — `SetDistanceHeightExtent` works on 2023.3 (20 mm flange → 19.57 mm leg + bend), no fallback ran |
 | Sweep path | `comp.Features.CreatePath` works, `SweepFeatures.CreatePath` fails (seen on 2027.1) | to verify |
 | Health status names | Read from the type library; fallback table is from the 2022–2025 API reference | expected to apply |
-| Bulk reads via iLogic rules (`api_scan.py`) | iLogic add-in `{3BDD8D79-2179-4B11-8A5A-257B1C0263AC}` runs the rules silently; the server falls back to (slower) COM reads when a rule can't run | to verify, and time it |
+| Bulk reads via iLogic rules (`api_scan.py`) | iLogic add-in `{3BDD8D79-2179-4B11-8A5A-257B1C0263AC}` runs the rules silently; the server falls back to (slower) COM reads when a rule can't run | **verified** — `get_status` reports `reading: inside Inventor (iLogic rules)`; `find_faces` / `find_edges` on a small part: 2–5 s (first call compiles the rule) |
 | STEP/IGES/SAT/STL translators | Found by class ID, not display name | expected to apply |
-| Flat pattern DXF | `AcadVersion=2018` in the `DataIO` format string | to verify |
+| Flat pattern DXF | `AcadVersion=2018` in the `DataIO` format string | flat size verified (`export_flat_pattern` without path); writing the DXF to verify |
 | Content Center / Frame members | Depend on the libraries installed with that Inventor | to verify on the target install |
 
 ### Results on Inventor 2023
 
 | Date | Inventor build | `smoke_test.py` | `assembly_smoke_test.py` | Notes |
 | --- | --- | --- | --- | --- |
-| — | — | not run yet | not run yet | |
+| 2026-12-02 | Professional 2023.3, company environment (own Design Data), PDM session open | not run — it saves files, and a save in a PDM session may reach the vault | not run (same reason) | End-to-end over MCP stdio, server on the Minerva runtime (Python 3.14.10, mcp 1.30, pywin32 312): 66 tools listed; `connect`, `get_status`, `list_instances`; part: sketch, rounded rectangle, circle, `check_sketch`, extrude, chamfer, tapped holes (x/y, point+direction, linear; coarse and fine pitch), `find_faces`, `find_edges`, `inspect_model`, `manage_parameters`, `edit_properties`, `capture_view`, `execute_python`; sheet metal: face, flange, `export_flat_pattern`, `check_manufacturability`; `manage_documents` close. All pass after the fixes for thread names and mass accuracy. Nothing saved |
 
 ## Inventor 2027 status
 
@@ -69,15 +70,32 @@ qualify a new Inventor release.
 looks every constant of `api_common.ENUM_FALLBACKS` up **by member name** in the connected
 Inventor's type library (`resolve_enums` → `apply_enums`, which also updates the copies the parts
 took with `from api_common import *`). A name the type library lacks keeps its 2026 value; a name in
-several enums keeps the value that matches the 2026 one. `get_status` → `compatibility` lists the
-release, the enum names not found, values that differ from 2026, and the fallbacks that ran.
+several enums keeps the value that matches the 2026 one. Where the enum type is given in
+`ENUM_FALLBACKS`, only that enum counts, and `ENUM_ALIASES` lists other spellings of a member to
+look for in it. `get_status` → `compatibility` lists the release, the enum names not found, values
+that differ from 2026, and the fallbacks that ran.
 
-Status on 2023 — **everything below is a guess until run on a real 2023** (`tests/smoke_test.py`):
+Seen in the **2023.3** type library:
+
+- `HeightDatumTypeEnum` spells its members `kHeightDatumOuter`, `kHeightDatumInner`,
+  `kHeightDatumTangent`, `kHeightDatumOuterOrtho`, `kHeightDatumInnerOrtho` (same values,
+  75521–75525) — found through `ENUM_ALIASES`.
+- `MassPropertiesAccuracyEnum` spells its members `k_None` 24581, `k_Low` 24577, `k_Medium` 24578,
+  `k_High` 24579, `k_VeryHigh` 24580. The name `kHigh` exists too, but in `AccuracyEnum` (69379):
+  matched by name alone it was picked, and `MassProperties.Accuracy = 69379` (or the 2026 value
+  25603) raises E_INVALIDARG — the `try` around it hid that, and every mass came out at the
+  default `k_Low`. `kHigh` is now bound to `MassPropertiesAccuracyEnum`, with `k_High` as alias.
+- `ContentMemberRefreshEnum.kUseDefaultRefreshSetting` = 1 (2026: 51969).
+- `kSolidOutputType`, `kIsoBottomRightViewOrientation` and every other constant: same as 2026.
+
+Status of the fallbacks on 2023 — run on 2023.3 where marked, the rest is still a guess
+(`tests/smoke_test.py`):
 
 | Area | 2026/2027 call (tried first) | Fallbacks |
 |---|---|---|
-| Chamfer | `AddUsingDistance(EdgeCollection, cm)` | + `Partial, PreserveAllFeatures`; `"2 mm"` expression; `ObjectCollection` |
-| Flange height | `SetDistanceHeightExtent(cm, dir, datum)` | without datum; `feat.Definition.HeightExtent.Distance.Expression` after `Add` (outer datum only) |
+| Chamfer | `AddUsingDistance(EdgeCollection, cm)` — **works on 2023.3** | + `Partial, PreserveAllFeatures`; `"2 mm"` expression; `ObjectCollection` |
+| Flange height | `SetDistanceHeightExtent(cm, dir, datum)` — **works on 2023.3** | without datum; `feat.Definition.HeightExtent.Distance.Expression` after `Add` (outer datum only) |
+| Thread designation | `"M8x1.25"` (Autodesk's thread table) | `"M8"` for the coarse pitch (company tables) — **needed on the 2023.3 install tested** |
 | Flange miter | `ApplyAutoMitering`, `MiterGap` | skipped with a WARNING in the answer |
 | STEP import | `Documents.Open(stp)` | STEP translator add-in `Open` with `SaveComponentDuringLoad` |
 | Knit | `KnitFeatures.Add(work surfaces, tol, keep)` | surface bodies; without `MaintainAsSurface` |
@@ -86,9 +104,8 @@ Status on 2023 — **everything below is a guess until run on a real 2023** (`te
 | Frame members | `CreateMember(…, custom, name, {B_L: mm})` | `B_L` as `"1500 mm"`; 4-argument form for standard sizes |
 | iLogic rules | `Automation.SilentOperation = True` | read through COM; `INVENTOR_MCP_RULES=force` runs rules without it |
 
-Enum member names not seen in a type library yet (kept as 2026 values if missing):
-the `HeightDatumTypeEnum` names (`kOuterIntersectionHeightDatum` …), `kSolidOutputType`,
-`kUseDefaultRefreshSetting`, `kHigh` (mass properties accuracy), `kIsoBottomRightViewOrientation`.
+A constant the type library of some other release lacks keeps its 2026 value and is listed in
+`get_status` → `compatibility.enums_missing_from_typelib`.
 
 ## Enum values (Inventor 2026 — identical in 2027)
 
@@ -268,6 +285,9 @@ other two.
   (an imported vendor model's faces often end up there); open shells in SurfaceBodies have
   `IsSolid = False`. Neither has volume, so the part's mass is missing or too low.
 - `MassProperties.Mass = kg` overrides the mass; `MassProperties.MassOverridden` says so.
+- `MassProperties.Accuracy` defaults to low (`k_Low` 24577 on 2023.3). It takes only
+  `MassPropertiesAccuracyEnum` values — on 2023 `k_High` = 24579; any other number raises
+  E_INVALIDARG.
 - A structural Content Center member created without a custom length is 0.001 mm long
   ("U 80 - 0,001") — no mass, wrong in the BOM.
 
@@ -403,6 +423,12 @@ tap = hf.CreateTapInfo(True, "ISO Metric profile", "M16x2", "6H", True)
 - ThreadType must be the **exact** sheet name from
   `Design Data\XLS\en-US\thread.xlsx` (e.g. `"ISO Metric profile"`).
 - Designation: integer pitches WITHOUT decimal — `"M16x2"`, not `"M16x2.0"`.
+- The thread table is the one of the **project's Design Data**, which a company environment
+  replaces (`DesignProjectManager.ActiveDesignProject.DesignDataPath`, then
+  `XLS\en-US\Thread.xls` in it). Autodesk's table names every size `"M8x1.25"`; the company
+  table of the 2023.3 install tested names the coarse thread `"M8"` and only fine ones
+  `"M8x1"` — `"M8x1.25"` there fails with a bare E_FAIL. `_tap_info` tries the full name, then the
+  bare one for the coarse pitch, and `get_status` lists `thread designation: 'M8'` when it did.
 - TapInfo works with both through-all and distance extents.
 
 ## Sketch dimensions

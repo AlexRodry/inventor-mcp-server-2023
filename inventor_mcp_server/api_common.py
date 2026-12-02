@@ -89,14 +89,16 @@ ENUM_FALLBACKS: dict[str, tuple[int, str]] = {
     # FlatPatternEdgeTypeEnum
     "kBendUpEdge": (82690, ""), "kBendDownEdge": (82691, ""),
     # HeightDatumTypeEnum (sheet metal flange height)
-    "kOuterIntersectionHeightDatum": (75521, ""), "kInnerIntersectionHeightDatum": (75522, ""),
-    "kTangentHeightDatum": (75523, ""), "kOuterOrthogonalHeightDatum": (75524, ""),
-    "kInnerOrthogonalHeightDatum": (75525, ""),
+    "kOuterIntersectionHeightDatum": (75521, "HeightDatumTypeEnum"),
+    "kInnerIntersectionHeightDatum": (75522, "HeightDatumTypeEnum"),
+    "kTangentHeightDatum": (75523, "HeightDatumTypeEnum"),
+    "kOuterOrthogonalHeightDatum": (75524, "HeightDatumTypeEnum"),
+    "kInnerOrthogonalHeightDatum": (75525, "HeightDatumTypeEnum"),
     # BaseFeatureOutputTypeEnum (NonParametricBaseFeatureDefinition.OutputType)
     "kSolidOutputType": (90114, ""),
     # ContentMemberRefreshEnum / PatternComputeTypeEnum / MassPropertiesAccuracyEnum
     "kUseDefaultRefreshSetting": (51969, ""), "kOptimizedCompute": (47363, ""),
-    "kHigh": (25603, ""),
+    "kHigh": (25603, "MassPropertiesAccuracyEnum"),
     # AngleConstraintSolutionTypeEnum
     "kDirectedSolution": (78593, ""),
     # SurfaceTypeEnum (Face.SurfaceType) — SURFACE_TYPES below is built from these
@@ -106,6 +108,19 @@ ENUM_FALLBACKS: dict[str, tuple[int, str]] = {
     "kBSplineSurface": (5897, ""),
 }
 globals().update({_n: _v for _n, (_v, _e) in ENUM_FALLBACKS.items()})
+
+# Other spellings of a member in some releases — same enum, same meaning. resolve_enums
+# looks these up too when the name above is not in that enum. Seen on Inventor 2023:
+# HeightDatumTypeEnum says kHeightDatumOuter …, and MassPropertiesAccuracyEnum says k_High
+# (its kHigh belongs to AccuracyEnum, 69379 — MassProperties.Accuracy rejects that value).
+ENUM_ALIASES: dict[str, tuple[str, ...]] = {
+    "kOuterIntersectionHeightDatum": ("kHeightDatumOuter",),
+    "kInnerIntersectionHeightDatum": ("kHeightDatumInner",),
+    "kTangentHeightDatum": ("kHeightDatumTangent",),
+    "kOuterOrthogonalHeightDatum": ("kHeightDatumOuterOrtho",),
+    "kInnerOrthogonalHeightDatum": ("kHeightDatumInnerOrtho",),
+    "kHigh": ("k_High",),
+}
 
 
 def _surface_types() -> dict[int, str]:
@@ -290,7 +305,11 @@ def resolve_enums(app) -> dict:
     members = typelib_members(app)
     report = {"values": {}, "changed": {}, "missing": [], "ambiguous": [], "typelib": bool(members)}
     for name, (fallback, enum) in ENUM_FALLBACKS.items():
-        value, how = pick_enum_value(members.get(name, {}), fallback, enum) if members else (fallback, "missing")
+        found = dict(members.get(name, {}))
+        for alias in ENUM_ALIASES.get(name, ()):
+            for alias_enum, alias_value in members.get(alias, {}).items():
+                found.setdefault(alias_enum, alias_value)   # the name itself wins in its own enum
+        value, how = pick_enum_value(found, fallback, enum) if members else (fallback, "missing")
         report["values"][name] = value
         if how == "changed":
             report["changed"][name] = (fallback, value)

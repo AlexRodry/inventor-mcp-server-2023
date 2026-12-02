@@ -386,19 +386,13 @@ class ToolsMixin:
         hf = comp.Features.HoleFeatures
         n = math.sqrt(sum(float(c) ** 2 for c in direction))
         d = [float(c) / n for c in direction]
+        # the thread first: one the table doesn't know must not leave a work point and axis behind
+        arg = self._tap_info(hf, diameter, pitch)[0] if tapped else diameter / 10
         p = tg.CreatePoint(*(float(c) / 10 for c in point))
         wp = comp.WorkPoints.AddFixed(p)
         wa = comp.WorkAxes.AddFixed(p, tg.CreateUnitVector(*d))
         wp.Visible = wa.Visible = False
         placement = hf.CreatePointPlacementDefinition(wp, wa)
-        if tapped:
-            nominal = int(round(diameter))
-            pitch = pitch or self._METRIC_COARSE_PITCH.get(nominal)
-            if pitch is None:
-                raise ValueError(f"No standard coarse pitch for M{nominal} — pass pitch")
-            arg = hf.CreateTapInfo(True, "ISO Metric profile", f"M{nominal}x{pitch:g}", "6H", True)
-        else:
-            arg = diameter / 10
         v0 = comp.MassProperties.Volume
         for way in (kPositiveExtentDirection, kNegativeExtentDirection):
             try:

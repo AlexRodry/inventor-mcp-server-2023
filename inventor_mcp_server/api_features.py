@@ -257,6 +257,30 @@ class FeaturesMixin:
         48: 5.0, 52: 5.0, 56: 5.5, 60: 5.5, 64: 6.0,
     }
 
+    def _tap_info(self, hf, diameter: float, pitch: float | None = None):
+        """(TapInfo, nominal, pitch) for an ISO metric 6H thread.
+
+        The designation must be spelled as in the thread table (thread.xls of the project's
+        Design Data). Autodesk's table names every size "M8x1.25"; some company tables name the
+        coarse thread "M8" and only the fine ones "M8x1". Try the full name first, then the bare one for the coarse pitch."""
+        nominal = int(round(diameter))
+        coarse = self._METRIC_COARSE_PITCH.get(nominal)
+        pitch = pitch or coarse
+        if pitch is None:
+            raise ValueError(f"No standard coarse pitch for M{nominal}. Pass pitch= explicitly.")
+        names = [f"M{nominal}x{pitch:g}"]
+        if coarse is not None and abs(pitch - coarse) < 1e-9:
+            names.append(f"M{nominal}")
+        info = self._first_that_works("thread designation", [
+            (f"'{name}'", lambda name=name: hf.CreateTapInfo(
+                True,                   # RightHanded
+                "ISO Metric profile",   # ThreadType (exact string from the thread table)
+                name,                   # ThreadDesignation, e.g. "M16x2" or "M16"
+                "6H",                   # Class (standard internal metric)
+                True))                  # FullTapDepth
+            for name in names])
+        return info, nominal, pitch
+
     def hole(
         self,
         x: float = 0, y: float = 0,
@@ -276,6 +300,15 @@ class FeaturesMixin:
         hf = comp.Features.HoleFeatures
         before = self._vol_state()
 
+        # Second argument: TapInfo for tapped holes, float diameter for drilled holes.
+        # Built before the sketch, so a thread the table doesn't know leaves nothing behind.
+        if tapped:
+            hole_arg, dia_int, pitch = self._tap_info(hf, diameter, pitch)
+            type_str = f"M{dia_int} tapped (pitch {pitch:g}mm, 6H)"
+        else:
+            hole_arg = diameter / 10.0
+            type_str = f"drilled D={diameter}mm"
+
         # Create sketch on XY work plane for hole center point
         wp = comp.WorkPlanes.Item(3)  # XY plane
         sketch = comp.Sketches.Add(wp)
@@ -288,36 +321,6 @@ class FeaturesMixin:
         # Create sketch-based placement definition
         placement = hf.CreateSketchPlacementDefinition(col)
 
-        diameter_cm = diameter / 10.0
-
-        # Build second argument: TapInfo for tapped holes, float diameter for drilled holes
-        if tapped:
-            # Determine pitch (standard coarse if not given)
-            if pitch is None:
-                dia_int = int(round(diameter))
-                pitch = self._METRIC_COARSE_PITCH.get(dia_int)
-                if pitch is None:
-                    raise ValueError(
-                        f"No standard coarse pitch for M{dia_int}. "
-                        "Pass pitch= explicitly."
-                    )
-            # Format designation: "M16x2" (not "M16x2.0")
-            dia_int = int(round(diameter))
-            pitch_str = str(int(pitch)) if pitch == int(pitch) else str(pitch)
-            designation = f"M{dia_int}x{pitch_str}"
-            tap_info = hf.CreateTapInfo(
-                True,                   # RightHanded
-                "ISO Metric profile",   # ThreadType (exact string from thread.xlsx)
-                designation,            # ThreadDesignation e.g. "M16x2"
-                "6H",                   # Class (standard internal metric)
-                True,                   # FullTapDepth
-            )
-            hole_arg = tap_info
-            type_str = f"M{dia_int} tapped (pitch {pitch}mm, 6H)"
-        else:
-            hole_arg = diameter_cm
-            type_str = f"drilled D={diameter}mm"
-
         def add(arg, dist):
             if depth <= 0:
                 return hf.AddDrilledByThroughAllExtent(placement, arg, kNegativeExtentDirection)
@@ -325,12 +328,19 @@ class FeaturesMixin:
 
         extent_str = "through-all" if depth <= 0 else f"{depth}mm deep"
         try:
-            feature = add(hole_arg, depth / 10.0)
+            try:
+                feature = add(hole_arg, depth / 10.0)
+            except Exception:
+                # some parts (Content Center members) reject plain numbers — values with units work
+                if tapped:
+                    raise
+                feature = add(f"{diameter} mm", f"{depth} mm")
         except Exception:
-            # some parts (Content Center members) reject plain numbers — values with units work
-            if tapped:
-                raise
-            feature = add(f"{diameter} mm", f"{depth} mm")
+            try:
+                sketch.Delete()   # don't leave the placement sketch of a hole that failed
+            except Exception:
+                pass
+            raise
 
         self.active_document().Update()
         after = self._vol_state()
@@ -658,15 +668,7 @@ class FeaturesMixin:
 
         # Build the hole argument (diameter or TapInfo)
         if tapped:
-            if pitch is None:
-                dia_int = int(round(diameter))
-                pitch = self._METRIC_COARSE_PITCH.get(dia_int)
-                if pitch is None:
-                    raise ValueError(f"No standard coarse pitch for M{dia_int}")
-            dia_int = int(round(diameter))
-            pitch_str = str(int(pitch)) if pitch == int(pitch) else str(pitch)
-            hole_arg = hf.CreateTapInfo(
-                True, "ISO Metric profile", f"M{dia_int}x{pitch_str}", "6H", True)
+            hole_arg, dia_int, pitch = self._tap_info(hf, diameter, pitch)
             type_str = f"M{dia_int} tapped"
         else:
             hole_arg = diameter / 10.0
